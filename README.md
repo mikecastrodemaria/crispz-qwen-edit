@@ -636,6 +636,10 @@ The text encoder (9.3 GB) and the VAE (0.7 GB) download on first use. `nvfp4_tex
 `config.txt` (env `QWEN_NVFP4_ENCODER`) points to a local encoder file, `nvfp4_base_repo`
 (env `QWEN_NVFP4_BASE`) replaces the repo that provides the VAE, processor and scheduler.
 
+While the Qwen checkpoint is the NVFP4 file, the Edit tab uses it too, whatever its own model
+setting says: one model generates and edits. Picking another checkpoint brings the Edit
+setting back.
+
 Limits: txt2img and Edit only (no img2img, inpaint, refine, upscale or detailer), no LoRA, and
 the offload, steps and guidance settings are ignored. The text encoder stays in RAM and visits
 the GPU for each encoding: about 10 s per image at 1024x1024 and 23 GB of VRAM at peak. Repeating

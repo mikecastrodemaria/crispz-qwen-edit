@@ -2046,17 +2046,16 @@ def check_omni_available():
     """The Edit tab = Qwen-Image-Edit (an instruction-based edit model). Checks that the
     configured edit repo exists on Hugging Face (public API)."""
     import urllib.request
-    repo = (OMNI_MODEL or DEFAULT_OMNI_REPO).strip()
+    repo = _omni_repo()
     looks_local = (repo.lower().endswith((".gguf", ".safetensors")) or os.path.isdir(repo)
                    or os.path.isabs(repo))
     if looks_local:
         # A LOCAL file/folder: nothing to check on the Hub. Only the rest of the pipe
         # (text encoder, VAE) comes from the base repo on first use.
         if os.path.exists(repo) and _is_nvfp4_path(repo):
-            shared = " It shares one pipeline with txt2img when both use it." \
-                if _is_nvfp4_path(ZIMAGE_TRANSFORMER) and \
-                os.path.normcase(os.path.abspath(ZIMAGE_TRANSFORMER)) == \
-                os.path.normcase(os.path.abspath(repo)) else ""
+            shared = (" It follows the Qwen checkpoint and shares its pipeline: the Edit model "
+                      "setting applies again with another checkpoint."
+                      if repo == ZIMAGE_TRANSFORMER else "")
             return (f"**Edit model ready (Qwen-Image 2.1, native NVFP4):** `{repo}` "
                     f"({os.path.getsize(repo) / 1024**3:.1f} GB).{shared} Edit LoRAs and the "
                     "fast mode are not available with it.")
@@ -2902,7 +2901,7 @@ def _ensure_base():
       - a different transformer, same base repo + offload -> _swap_transformer.
 """
     global _BASE_PIPE, _DERIVED, _LOADED_KEY, _BASE_SCHED_CONFIG, _APPLIED_LORAS
-    global _TEXT_ENCODER_ACTIVE
+    global _TEXT_ENCODER_ACTIVE, _OMNI_REPO
     key = (BASE_REPO, ZIMAGE_TRANSFORMER, OFFLOAD_MODE)
     _dbg(f"_ensure_base key={key} cached={_LOADED_KEY}")
     if _BASE_PIPE is not None and _LOADED_KEY == key:
@@ -2942,6 +2941,8 @@ def _ensure_base():
         _TEXT_ENCODER_ACTIVE = ""
         _BASE_PIPE = pipe
         _DERIVED = {"txt2img": pipe, **({"omni": pipe} if same else {})}
+        if same:
+            _OMNI_REPO = ZIMAGE_TRANSFORMER
         _LOADED_KEY = key
         _apply_loras(pipe)
         return pipe
@@ -3043,8 +3044,13 @@ def get_pipe(kind="img2img"):
         # Qwen-Image-Edit is a SEPARATE model: do NOT load the base one (txt2img,
         # ~8 min + duplicate RAM/VRAM) just to edit an image.
         if "omni" in _DERIVED:
-            _dbg("get_pipe('omni'): reuse derived")
-            return _DERIVED["omni"]
+            if _OMNI_REPO == _omni_repo():
+                _dbg("get_pipe('omni'): reuse derived")
+                return _DERIVED["omni"]
+            # The txt2img checkpoint moved into or out of NVFP4: the edit model changed with it.
+            _log(f"edit model -> {_omni_repo()} (follows the NVFP4 checkpoint rule)")
+            _DERIVED.pop("omni", None)
+            gc.collect()
         return _load_omni()
     base = _ensure_base()
     # A sampler/schedule change asked for DURING a render was only recorded
@@ -3103,6 +3109,19 @@ def get_pipe(kind="img2img"):
     return p
 
 
+_OMNI_REPO = None      # the model the cached omni pipe was built from
+
+
+def _omni_repo():
+    """The Edit tab's model. Follows the txt2img checkpoint when that one is NVFP4: Qwen-Image
+    2.1 generates and edits with the same pipeline, so the Edit setting only applies to the
+    other checkpoints."""
+    if _is_nvfp4_path(ZIMAGE_TRANSFORMER):
+        return ZIMAGE_TRANSFORMER
+    return (OMNI_MODEL or os.environ.get("ZIMAGE_OMNI_MODEL")
+            or CONFIG.get("zimage_omni_model") or DEFAULT_OMNI_REPO).strip()
+
+
 def _load_omni():
     """Loads the Qwen-Image-Edit editing pipeline (the Omni/Edit tab). A model SEPARATE
     from the base (default 'Qwen/Qwen-Image-Edit-2509', multi-image). 2509 ->
@@ -3112,8 +3131,8 @@ def _load_omni():
     import diffusers
     _APPLIED_EDIT_LORAS = []        # a new pipe: no edit adapter applied on it
     _TEXT_ENCODER_ACTIVE_EDIT = ""  # ... nor a replacement encoder, as long as it is not mounted
-    repo = (OMNI_MODEL or os.environ.get("ZIMAGE_OMNI_MODEL")
-            or CONFIG.get("zimage_omni_model") or DEFAULT_OMNI_REPO).strip()
+    global _OMNI_REPO
+    repo = _OMNI_REPO = _omni_repo()
     if not repo:
         raise RuntimeError("No Qwen-Image-Edit model set (config.txt 'zimage_omni_model').")
     if _is_nvfp4_path(repo):

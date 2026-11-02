@@ -141,6 +141,35 @@ def test_edit_list_offers_an_nvfp4_file_whatever_its_name():
     assert names == ["qwen_image_2.1_turbo_nvfp4.safetensors"]
 
 
+def test_edit_model_follows_an_nvfp4_checkpoint():
+    import types
+    saved = (P.ZIMAGE_TRANSFORMER, P.OMNI_MODEL, P._DERIVED, P._OMNI_REPO,
+             P._is_nvfp4_path, P._load_omni)
+    loads = []
+
+    def fake_load():
+        P._OMNI_REPO = P._omni_repo()
+        loads.append(P._OMNI_REPO)
+        P._DERIVED["omni"] = types.SimpleNamespace(repo=P._OMNI_REPO)
+        return P._DERIVED["omni"]
+
+    P._is_nvfp4_path = lambda p: bool(p) and str(p).endswith("nvfp4.safetensors")
+    P._load_omni = fake_load
+    try:
+        P.OMNI_MODEL, P._DERIVED, P._OMNI_REPO = "edit2511.gguf", {}, None
+        P.ZIMAGE_TRANSFORMER = "qwen-image-Q4_K_M.gguf"
+        assert P.get_pipe("omni").repo == "edit2511.gguf"     # the Edit setting
+        P.ZIMAGE_TRANSFORMER = "x_nvfp4.safetensors"
+        assert P.get_pipe("omni").repo == "x_nvfp4.safetensors"  # follows the checkpoint
+        assert P.get_pipe("omni").repo == "x_nvfp4.safetensors"  # ... and is reused
+        P.ZIMAGE_TRANSFORMER = "qwen-image-Q4_K_M.gguf"
+        assert P.get_pipe("omni").repo == "edit2511.gguf"     # back to the Edit setting
+        assert loads == ["edit2511.gguf", "x_nvfp4.safetensors", "edit2511.gguf"]
+    finally:
+        (P.ZIMAGE_TRANSFORMER, P.OMNI_MODEL, P._DERIVED, P._OMNI_REPO,
+         P._is_nvfp4_path, P._load_omni) = saved
+
+
 def test_regular_venv_gets_an_actionable_reason():
     problem = N.runtime_problem(check_device=False)
     assert problem is None or "requirements-nvfp4" in problem
