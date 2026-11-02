@@ -6,6 +6,15 @@ The app version lives in `cz_core.py` (`APP_VERSION`) and is shown in the browse
 
 
 <<<<<<< HEAD
+## Unreleased : the Edit tab honours the Settings size
+
+The Edit tab passed Settings' width and height to `generate_omni`, which dropped them unless
+`honor_size` was set, and only the CLI protocol set it: every edit came out at Ref 1's
+proportions, about 1 megapixel, whatever the size or aspect ratio picked. A box in the Edit
+tab, "Output size from Settings", now sends them, ticked by default. Unticked, the old
+behaviour. With a ratio far from Ref 1's, the model recomposes the image (extends or crops
+the scene) rather than retouching it. The CLI protocol is unchanged.
+
 ## Unreleased : Qwen-Image 2.1 Turbo in native NVFP4
 
 A `.safetensors` holding NVFP4 weights now loads as a `QwenImage21Pipeline` whose transformer

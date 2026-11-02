@@ -1112,6 +1112,18 @@ def _ui_check_omni():
     return check_omni_available()
 
 
+# The Edit tab's output size: Settings' width/height (and so the aspect ratio) when True,
+# Ref 1's proportions when False. A module flag rather than one more input of
+# _ui_generate, whose positional order the job queue snapshots.
+_OMNI_SETTINGS_SIZE = True
+
+
+def _ui_omni_settings_size(on):
+    global _OMNI_SETTINGS_SIZE
+    _OMNI_SETTINGS_SIZE = bool(on)
+    _log(f"edit output size -> {'Settings' if _OMNI_SETTINGS_SIZE else 'Ref 1 proportions'}")
+
+
 def _save_hf_token(token):
     """The Models tab: sets + persists the HF token (preferences.json, gitignored). Clears
     the field afterwards (the token is never displayed again)."""
@@ -2039,7 +2051,8 @@ def _ui_generate(prompt, negative, styles, style_random, use_input, input_image,
                 t0 = time.time()
                 try:
                     img = cz_pipeline.retry_on_oom("omni", generate_omni, refs, full_prompt,
-                                                   full_negative, width, height, gen_steps, s)
+                                                   full_negative, width, height, gen_steps, s,
+                                                   honor_size=_OMNI_SETTINGS_SIZE)
                 except Exception as e:
                     _log(f"omni error: {e}")
                     # The images already produced stay displayed and saved.
@@ -3984,6 +3997,11 @@ def build_ui():
                                              "profile (Rapid-AIO, Lightning merges). Off = Settings.")
                                 with gr.Column(scale=1, min_width=260):
                                     edit_speed_status = gr.Markdown("", elem_classes="cz-omni-status")
+                            omni_size_cb = gr.Checkbox(
+                                value=_OMNI_SETTINGS_SIZE,
+                                label="Output size from Settings (width, height, aspect ratio)",
+                                info="Off = the result keeps Ref 1's proportions, about 1 megapixel. "
+                                     "On, a different ratio makes the model recompose the image.")
                             omni_edit_btn = gr.Button("✏️ Edit (Ref 1 + prompt -> image)",
                                                       variant="primary", elem_classes="cz-omni-edit-btn")
 
@@ -4612,6 +4630,7 @@ def build_ui():
                                     None, [edit_lora_dd])
         edit_loras_cb.change(_ui_edit_loras_enabled, [edit_loras_cb], [edit_lora_status])
         edit_speed_dd.change(_ui_edit_speed, [edit_speed_dd], [edit_speed_status])
+        omni_size_cb.change(_ui_omni_settings_size, [omni_size_cb], [])
         ab_reindex_btn.click(_ui_ab_reindex,
                              [output_dir, ab_thumb_size, ab_quality, ab_blur, ab_gen_thumbs],
                              [ab_open_link, ab_status])
