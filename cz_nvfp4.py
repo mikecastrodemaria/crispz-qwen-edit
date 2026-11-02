@@ -15,6 +15,7 @@ import types
 DEFAULT_BASE_REPO = "Qwen/Qwen-Image-2.1-Turbo"
 DEFAULT_ENCODER_REPO = "BennyDaBall/Qwen-Image-2.1-Turbo-NVFP4"
 DEFAULT_ENCODER_FILE = "text_encoders/qwen3vl_8b_turbo_nvfp4.safetensors"
+DEFAULT_TRANSFORMER_FILE = "diffusion_models/qwen_image_2.1_turbo_nvfp4.safetensors"
 
 LAYOUT = "TensorCoreNVFP4Layout"
 _QUANT_SUFFIXES = (".weight_scale", ".weight_scale_2", ".comfy_quant")
@@ -246,6 +247,32 @@ def encoder_on_demand(pipe, device):
     pipe.encode_prompt = encode_on_device
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
+
+
+def prefetch(checkpoints_dir, log=print):
+    """Downloads everything the first render needs, for install.bat: the transformer straight
+    into the checkpoints folder (no second copy in the HF cache), the encoder, and the base
+    repo's small parts (its bf16 transformer and encoder weights are never read)."""
+    import os
+    import shutil
+    from huggingface_hub import hf_hub_download, snapshot_download
+    name = os.path.basename(DEFAULT_TRANSFORMER_FILE)
+    dest = os.path.join(checkpoints_dir, name)
+    if os.path.isfile(dest):
+        log(f"{name} already in {checkpoints_dir}")
+    else:
+        os.makedirs(checkpoints_dir, exist_ok=True)
+        log(f"downloading {name} (5.7 GB) into {checkpoints_dir} ...")
+        got = hf_hub_download(DEFAULT_ENCODER_REPO, DEFAULT_TRANSFORMER_FILE, local_dir=checkpoints_dir)
+        os.replace(got, dest)
+        shutil.rmtree(os.path.join(checkpoints_dir, os.path.dirname(DEFAULT_TRANSFORMER_FILE)),
+                      ignore_errors=True)
+    log("downloading the text encoder (9.3 GB) into the HF cache ...")
+    resolve_encoder()
+    log(f"downloading the VAE and configs of {DEFAULT_BASE_REPO} ...")
+    snapshot_download(DEFAULT_BASE_REPO, allow_patterns=[
+        "model_index.json", "processor/*", "scheduler/*", "text_encoder/*.json",
+        "transformer/config.json", "vae/*"])
 
 
 def resolve_encoder(source=""):

@@ -620,16 +620,18 @@ For a **Z-Image Base** checkpoint (e.g. Civitai), the typical recipe is CFG ~4-5
 ## Qwen-Image 2.1 Turbo in native NVFP4 (RTX 50 series)
 
 Runs [BennyDaBall/Qwen-Image-2.1-Turbo-NVFP4](https://huggingface.co/BennyDaBall/Qwen-Image-2.1-Turbo-NVFP4)
-on the card's tensor cores, in a dedicated environment:
+on the card's tensor cores, in a dedicated environment. `install.bat` offers it when it finds
+an RTX 50 card and Python 3.11 (`--nvfp4` / `--no-nvfp4` answer ahead), downloads the model
+too, and `run.bat` then asks at start which environment to use. By hand:
 
 ```bat
 py -3.11 -m venv .venv-nvfp4
 .venv-nvfp4\Scripts\python -m pip install -r requirements-nvfp4.txt
-set CRISPZ_VENV=.venv-nvfp4
-run.bat
+run_nvfp4.bat
 ```
 
-Put `diffusion_models/qwen_image_2.1_turbo_nvfp4.safetensors` in `checkpoints/` and select it.
+Put `diffusion_models/qwen_image_2.1_turbo_nvfp4.safetensors` in your checkpoints folder
+(`checkpoints_dir` in the preferences, `checkpoints/` by default) and select it.
 The text encoder (9.3 GB) and the VAE (0.7 GB) download on first use. `nvfp4_text_encoder` in
 `config.txt` (env `QWEN_NVFP4_ENCODER`) points to a local encoder file, `nvfp4_base_repo`
 (env `QWEN_NVFP4_BASE`) replaces the repo that provides the VAE, processor and scheduler.

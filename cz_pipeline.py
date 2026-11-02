@@ -2026,14 +2026,15 @@ def list_edit_models():
             low = f.lower()
             if not low.endswith((".gguf", ".safetensors")) or f in seen:
                 continue
-            if not any(k in low for k in ("edit", "aio", "rapid")):
+            p = os.path.join(d, f)
+            # Qwen-Image 2.1 edits too, whatever its name says
+            if not any(k in low for k in ("edit", "aio", "rapid")) and not _is_nvfp4_path(p):
                 continue
             # a text encoder (Qwen2.5-VL) / a VAE filed next to them: not
             # transformers
             if any(k in low for k in ("qwen25vl", "qwen2.5", "qwen2_5", "text_encoder",
                                       "textencoder", "vae", "clip")):
                 continue
-            p = os.path.join(d, f)
             if low.endswith(".safetensors") and _safetensors_unsupported(p):
                 continue           # an edit Lightning LoRA stored here, SVDQuant...
             seen.add(f)
@@ -2051,6 +2052,14 @@ def check_omni_available():
     if looks_local:
         # A LOCAL file/folder: nothing to check on the Hub. Only the rest of the pipe
         # (text encoder, VAE) comes from the base repo on first use.
+        if os.path.exists(repo) and _is_nvfp4_path(repo):
+            shared = " It shares one pipeline with txt2img when both use it." \
+                if _is_nvfp4_path(ZIMAGE_TRANSFORMER) and \
+                os.path.normcase(os.path.abspath(ZIMAGE_TRANSFORMER)) == \
+                os.path.normcase(os.path.abspath(repo)) else ""
+            return (f"**Edit model ready (Qwen-Image 2.1, native NVFP4):** `{repo}` "
+                    f"({os.path.getsize(repo) / 1024**3:.1f} GB).{shared} Edit LoRAs and the "
+                    "fast mode are not available with it.")
         if os.path.exists(repo):
             base_edit = (os.environ.get("QWEN_EDIT_BASE") or CONFIG.get("zimage_omni_base")
                          or DEFAULT_OMNI_REPO).strip()

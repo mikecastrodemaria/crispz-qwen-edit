@@ -1,6 +1,7 @@
 @echo off
 REM Launches crispz (the Gradio UI) with hardware detection.
 REM Uses .venv when it exists; --no-venv (or --system) forces the current Python.
+REM When .venv-nvfp4 exists too, asks which one to start; --nvfp4 / --no-nvfp4 answer ahead.
 
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
@@ -11,6 +12,8 @@ if "%~1"=="" goto argdone
 if /I "%~1"=="--no-venv" set USE_VENV=0
 if /I "%~1"=="--system" set USE_VENV=0
 if /I "%~1"=="--debug" set CRISPZ_LOG_LEVEL=debug
+if /I "%~1"=="--nvfp4" set CRISPZ_VENV=.venv-nvfp4
+if /I "%~1"=="--no-nvfp4" set NVFP4_ASKED=1
 shift
 goto argloop
 :argdone
@@ -22,6 +25,13 @@ if errorlevel 1 (
 ) else (
     py -3.10 -c "import sys" >nul 2>&1
     if errorlevel 1 ( set PYCMD=py ) else ( set PYCMD=py -3.10 )
+)
+
+REM Qwen-Image 2.1 in native NVFP4 runs from its own venv: ask when that venv exists and
+REM nothing chose yet (run_nvfp4.bat, --nvfp4, --no-nvfp4). No answer = the regular venv.
+if "!USE_VENV!"=="1" if not defined CRISPZ_VENV if not defined NVFP4_ASKED if exist ".venv-nvfp4\Scripts\python.exe" (
+    choice /C YN /T 10 /D N /M "Start with Qwen-Image 2.1 NVFP4 (.venv-nvfp4)? No in 10 s"
+    if !errorlevel!==1 set CRISPZ_VENV=.venv-nvfp4
 )
 
 set RUNPY=!PYCMD!

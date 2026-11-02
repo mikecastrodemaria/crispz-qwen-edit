@@ -29,6 +29,11 @@ edit LoRAs and the fast mode are refused, and img2img/inpaint (so refine, upscal
 raise a clear error. Files come from `BennyDaBall/Qwen-Image-2.1-Turbo-NVFP4`; the license is
 the Qwen Research License, non-commercial.
 
+Setup: `install.bat` offers `.venv-nvfp4` on an RTX 50 card with Python 3.11 installed, then
+downloads the transformer into the checkpoints folder and the encoder and VAE into the HF
+cache. `run.bat` asks at start whether to use it (`--nvfp4` / `--no-nvfp4`, No after 10 s);
+`run_nvfp4.bat` starts it directly. The Edit tab's model list now offers NVFP4 files too.
+
 Tests: `tests/test_nvfp4.py`.
 =======
 ## Unreleased : protocol v1, `switch_model` lets a caller switch the model on `cli_gen`

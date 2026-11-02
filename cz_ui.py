@@ -4377,8 +4377,8 @@ def build_ui():
                                 choices=_omni_choices, value=_omni_cur or None,
                                 allow_custom_value=True,
                                 label="Omni / Edit model (HF repo or local .gguf/.safetensors)",
-                                info="Local edit checkpoints (*edit*, *aio*, *rapid*) from the checkpoints "
-                                     "folders + HF repos. Type any other repo/path. Applied on the next "
+                                info="Local edit checkpoints (*edit*, *aio*, *rapid*, and NVFP4 Qwen-Image 2.1) "
+                                     "from the checkpoints folders + HF repos. Type any other repo/path. Applied on the next "
                                      "edit (no restart, except to reveal the tab the first time).")
                             with gr.Row():
                                 omni_check_btn = gr.Button("Check Omni availability", size="sm")

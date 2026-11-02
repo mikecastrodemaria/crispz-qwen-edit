@@ -24,6 +24,7 @@ set USE_VENV=1
 set ISOLATED=1
 set FACESWAP=1
 set FACESWAP_MODEL=0
+set NVFP4=ask
 :argloop
 if "%~1"=="" goto argdone
 if /I "%~1"=="--no-venv" set USE_VENV=0
@@ -31,6 +32,8 @@ if /I "%~1"=="--system" set USE_VENV=0
 if /I "%~1"=="--shared" set ISOLATED=0
 if /I "%~1"=="--no-faceswap" set FACESWAP=0
 if /I "%~1"=="--faceswap-model" set FACESWAP_MODEL=1
+if /I "%~1"=="--nvfp4" set NVFP4=1
+if /I "%~1"=="--no-nvfp4" set NVFP4=0
 shift
 goto argloop
 :argdone
@@ -205,7 +208,48 @@ if "!FACESWAP_MODEL!"=="1" (
     echo.
 )
 
+REM 11) Qwen-Image 2.1 Turbo in native NVFP4: its own venv (.venv-nvfp4), offered when the
+REM     card is a Blackwell (RTX 50, compute capability 10+) and Python 3.11 is installed.
+REM     --nvfp4 says yes ahead, --no-nvfp4 skips it. No answer within 30 s = no.
+if "!NVFP4!"=="0" goto nvfp4done
+set GPU_CAP=
+for /f "tokens=1 delims=." %%M in ('nvidia-smi --query-gpu^=compute_cap --format^=csv^,noheader 2^>nul') do if not defined GPU_CAP set GPU_CAP=%%M
+if not defined GPU_CAP goto nvfp4done
+if !GPU_CAP! LSS 10 goto nvfp4done
+py -3.11 -c "import sys" >nul 2>&1
+if errorlevel 1 (
+    echo Qwen-Image 2.1 NVFP4 is available for this card, but it needs Python 3.11:
+    echo   install it from python.org, then run install.bat --nvfp4
+    echo.
+    goto nvfp4done
+)
+if not "!NVFP4!"=="1" (
+    echo This card runs Qwen-Image 2.1 Turbo in native NVFP4 ^(about 6 GB of packages
+    echo in .venv-nvfp4, plus 15.7 GB of model; non-commercial license^).
+    choice /C YN /T 30 /D N /M "Install it? No in 30 s"
+    if !errorlevel! NEQ 1 goto nvfp4done
+)
+if not exist ".venv-nvfp4\Scripts\python.exe" (
+    echo Creating .venv-nvfp4 ^(Python 3.11^)...
+    py -3.11 -m venv .venv-nvfp4
+)
+.venv-nvfp4\Scripts\python.exe -m pip install --quiet --upgrade pip setuptools wheel
+.venv-nvfp4\Scripts\python.exe -m pip install -r requirements-nvfp4.txt
+if errorlevel 1 (
+    echo [WARN] the NVFP4 install failed ^(not blocking^). run.bat stays on .venv.
+    goto nvfp4done
+)
+.venv-nvfp4\Scripts\python.exe -c "import cz_pipeline as P, cz_nvfp4 as N; N.prefetch(P.CHECKPOINTS_DIR)"
+if errorlevel 1 (
+    echo [WARN] the NVFP4 model download failed ^(not blocking^): the files download on
+    echo        first use, or run this install again.
+)
+echo NVFP4 ready: run.bat asks at start, or run_nvfp4.bat starts it directly.
+echo.
+:nvfp4done
+
 echo === Install OK. Run run.bat ===
 echo     Options: --shared ^(venv inheriting the global torch^)  --no-venv ^(current Python^)
 echo              --no-faceswap ^(skip insightface^)  --faceswap-model ^(download inswapper^)
+echo              --nvfp4 / --no-nvfp4 ^(Qwen-Image 2.1 NVFP4 on RTX 50, without asking^)
 endlocal

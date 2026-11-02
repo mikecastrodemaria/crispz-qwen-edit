@@ -116,6 +116,31 @@ def test_encoder_only_visits_the_device_while_encoding():
     assert moves == ["gpu", "encode boom", "cpu"]    # a failure must not strand it in VRAM
 
 
+def test_edit_list_offers_an_nvfp4_file_whatever_its_name():
+    import json
+    import struct
+    import tempfile
+    d = tempfile.mkdtemp()
+
+    def write(name, header):
+        raw = json.dumps(header).encode()
+        with open(os.path.join(d, name), "wb") as f:
+            f.write(struct.pack("<Q", len(raw)) + raw)
+
+    dit = {"transformer_blocks.0.attn.to_q.weight": {"dtype": "U8", "shape": [4, 2], "data_offsets": [0, 0]},
+           "transformer_blocks.0.attn.to_q.weight_scale_2": {"dtype": "F32", "shape": [], "data_offsets": [0, 0]}}
+    write("qwen_image_2.1_turbo_nvfp4.safetensors", dit)
+    write("plain_model.safetensors",
+          {"transformer_blocks.0.attn.to_q.weight": {"dtype": "BF16", "shape": [4, 4], "data_offsets": [0, 0]}})
+    saved = P._checkpoint_dirs
+    P._checkpoint_dirs = lambda: [d]
+    try:
+        names = [os.path.basename(p) for p in P.list_edit_models()]
+    finally:
+        P._checkpoint_dirs = saved
+    assert names == ["qwen_image_2.1_turbo_nvfp4.safetensors"]
+
+
 def test_regular_venv_gets_an_actionable_reason():
     problem = N.runtime_problem(check_device=False)
     assert problem is None or "requirements-nvfp4" in problem
