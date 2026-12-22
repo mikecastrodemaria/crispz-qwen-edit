@@ -101,6 +101,21 @@ def is_turbo(reco, name=""):
     return number("steps", 8) <= TURBO_MAX_STEPS and number("guidance", 1.0) <= 1.5
 
 
+def remember_venv(is_q21, root=None):
+    """Leaves run.bat a mark (cache/last_model_q21) saying whether the last checkpoint loaded was
+    a 2.1 one: its question then defaults to the venv that checkpoint needs."""
+    import os
+    mark = os.path.join(root or os.path.dirname(os.path.abspath(__file__)), "cache", "last_model_q21")
+    try:
+        if is_q21:
+            os.makedirs(os.path.dirname(mark), exist_ok=True)
+            open(mark, "w").close()
+        elif os.path.exists(mark):
+            os.remove(mark)
+    except OSError:
+        pass        # only a default answer: never worth failing a render
+
+
 def runtime_problem(check_device=True, nvfp4=True):
     """What prevents the 2.1 path in this environment (an actionable str), or None.
     `nvfp4`: the transformer itself is NVFP4 (needs a Blackwell card). The text encoder is
@@ -108,8 +123,9 @@ def runtime_problem(check_device=True, nvfp4=True):
     import os
     here = os.path.dirname(os.path.abspath(__file__))
     if os.path.isdir(os.path.join(here, ".venv-nvfp4")):
-        hint = ("close the app and start run_nvfp4.bat (or answer Y to the question of run.bat): "
-                "every Qwen-Image 2.1 checkpoint runs from .venv-nvfp4")
+        hint = ("close the app and start it again the same way: every Qwen-Image 2.1 "
+                "checkpoint runs from .venv-nvfp4, now the default answer of run.bat and "
+                "boot_check.bat (run_nvfp4.bat goes there directly)")
     else:
         hint = "install requirements-nvfp4.txt in a dedicated venv (see README)"
     try:

@@ -2955,6 +2955,7 @@ def _ensure_base():
             return _BASE_PIPE
         _dbg("base pipeline: key changed -> free + reload")
         free_vram()
+    cz_nvfp4.remember_venv(_is_q21_path(ZIMAGE_TRANSFORMER))
     if _is_q21_path(ZIMAGE_TRANSFORMER):
         # The edit tab may already hold this very pipe: 2.1 does both from one pipeline.
         omni = _DERIVED.get("omni")

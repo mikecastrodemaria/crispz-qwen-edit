@@ -192,6 +192,21 @@ def test_turbo_or_full_schedule():
     assert not N.is_turbo({"steps": "40", "guidance": 3.0})      # fwaunTune
 
 
+def test_run_bat_gets_the_venv_of_the_last_model():
+    import tempfile
+    d = tempfile.mkdtemp()
+    mark = os.path.join(d, "cache", "last_model_q21")
+    N.remember_venv(False, d)
+    assert not os.path.exists(mark)
+    N.remember_venv(True, d)
+    N.remember_venv(True, d)
+    assert os.path.exists(mark)
+    N.remember_venv(False, d)
+    assert not os.path.exists(mark)
+    with open(os.path.join(os.path.dirname(N.__file__), "run.bat"), encoding="utf-8") as f:
+        assert "cache\\last_model_q21" in f.read()
+
+
 def test_q21_call_follows_the_schedule():
     import cz_pipeline as P
     seen = {}

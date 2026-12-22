@@ -641,7 +641,8 @@ structure whatever their name: FP8 (scaled or not, gate/up fused or split) stays
 BF16/FP16 files are converted to FP8 at load time (7.1 GB on the card instead of 14.2 GB, which
 leaves room for the text encoder on a 32 GB card). Only the NVFP4 file needs a Blackwell card.
 INT8 builds, ComfyUI "convrot" included, stay in INT8. All of them need `.venv-nvfp4`: start
-`run_nvfp4.bat`, or answer Y to the question of `run.bat`. A Turbo checkpoint runs on its saved
+`run_nvfp4.bat`, or answer Y to the question of `run.bat` / `boot_check.bat`. Without an
+answer, they start the venv of the last checkpoint used. A Turbo checkpoint runs on its saved
 8-step schedule with CFG off. A non-distilled one (a fine-tune of the 2.1 base) would come out
 with a grid pattern there, so it takes the full schedule with the Steps and CFG of the UI: set
 them to what its author advises. The choice is made from the author's settings saved by the

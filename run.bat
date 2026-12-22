@@ -28,9 +28,12 @@ if errorlevel 1 (
 )
 
 REM Every Qwen-Image 2.1 checkpoint (NVFP4, FP8, BF16, INT8) runs from its own venv: ask when that venv exists and
-REM nothing chose yet (run_nvfp4.bat, --nvfp4, --no-nvfp4). No answer = the regular venv.
+REM nothing chose yet (run_nvfp4.bat, --nvfp4, --no-nvfp4). No answer = the venv of the last
+REM checkpoint used: the app leaves cache\last_model_q21 when that was a 2.1 one.
 if "!USE_VENV!"=="1" if not defined CRISPZ_VENV if not defined NVFP4_ASKED if exist ".venv-nvfp4\Scripts\python.exe" (
-    choice /C YN /T 10 /D N /M "Use a Qwen-Image 2.1 checkpoint this time (NVFP4, FP8, BF16, INT8)? No in 10 s"
+    set Q21DEF=N
+    if exist "cache\last_model_q21" set Q21DEF=Y
+    choice /C YN /T 10 /D !Q21DEF! /M "Use a Qwen-Image 2.1 checkpoint this time (NVFP4, FP8, BF16, INT8)? !Q21DEF! in 10 s, like last time"
     if !errorlevel!==1 set CRISPZ_VENV=.venv-nvfp4
 )
 
