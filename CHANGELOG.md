@@ -3,9 +3,25 @@
 All notable changes to crispz-qwen-edit. One versioned entry per feature.
 The app version lives in `cz_core.py` (`APP_VERSION`) and is shown in the browser tab title.
 
+## Unreleased : every Qwen-Image 2.1 checkpoint loads, not only NVFP4
 
+A 2.1 checkpoint is recognised by its structure, whatever its name, and goes through the 2.1
+pipeline. FinalCut (FP8) used to reach the Qwen-Image 1 loader: 18 minutes of dequantization,
+then a shape error. NVFP4, FP8 (scaled or not) and INT8 (ComfyUI "convrot" included) weights
+stay as they are; BF16/FP16 are converted to FP8, 7 GB on the card instead of 14. A file of
+another model family is refused at once. All of them need `.venv-nvfp4`.
 
-<<<<<<< HEAD
+- **Turbo or full schedule**: a non-distilled checkpoint run on the 8 Turbo steps came out with
+  a grid pattern. It now takes the Steps and CFG of the UI. The choice comes from the author's
+  settings in `<stem>.civitai.json`, or from "base" in the file name; Turbo otherwise.
+  `q21_schedule = turbo|full` (env `QWEN21_SCHEDULE`) forces it.
+- Started from the wrong venv, the app now says to use `run_nvfp4.bat`, and the UI shows the
+  reason of an error instead of a bare "Error".
+
+Measured on an RTX 5090 at 1024x1024, prompt already encoded: Turbo INT8 4.1 s (8 steps),
+FinalCut FP8 12.3 s (25 steps), noct_q_v4_base NVFP4 18.8 s (40 steps, CFG 3), peaks of 21 to
+24 GB. The Edit tab was not tried with them. Tests: `tests/test_nvfp4.py`.
+
 ## Unreleased : the Edit tab honours the Settings size
 
 The Edit tab passed Settings' width and height to `generate_omni`, which dropped them unless
@@ -14,6 +30,22 @@ proportions, about 1 megapixel, whatever the size or aspect ratio picked. A box 
 tab, "Output size from Settings", now sends them, ticked by default. Unticked, the old
 behaviour. With a ratio far from Ref 1's, the model recomposes the image (extends or crops
 the scene) rather than retouching it. The CLI protocol is unchanged.
+
+## Unreleased : performance presets and config.txt
+
+- **Extra folder lists on Linux** (2026-11-07, whole family): `loras_extra_dirs` and the
+  other 'a;b' folder lists were split on os.pathsep blindly, so on Linux (the CI) a
+  Windows path in a shared preferences.json broke on its drive colon ('X:/a;Y:/b' into
+  'X', '/a', 'Y', '/b'; `test_lora_extra_dirs` was red on the CI of crispz-krea2 and
+  crispz-studio). One rule now, `cz_core.split_dir_spec`, used by cz_pipeline,
+  cz_civitai_batch, cz_edit_loras and cz_protocol: ';' and the POSIX ':' separate, a
+  drive colon never does.
+- A `performance_presets` list copied into config.txt used to replace the app's list
+  entirely, hiding every preset added since (seen on crispz-moss, 2026-11-07, fixed
+  across the family). Now the config's entries come first (they win on a name) and the
+  app's missing presets are appended, said in the log at start;
+  `performance_presets_merge: false` keeps the config's list alone. The built-in list in `cz_ui.py` was a stale one (Turbo 8 / Quality 20 / Base CFG
+  28), masked by the sample: it is now the sample's step counts, with a test.
 
 ## Unreleased : Qwen-Image 2.1 Turbo in native NVFP4
 
@@ -46,12 +78,11 @@ the Edit tab follows the Qwen checkpoint while that one is NVFP4: one pipe for b
 Edit model setting applies again as soon as another checkpoint is picked.
 
 Tests: `tests/test_nvfp4.py`.
-=======
+
 ## Unreleased : protocol v1, `switch_model` lets a caller switch the model on `cli_gen`
 
 `switch_model` (protocol v1): on the remote route the gen op ignores `spec.model` so a script never swaps the model of the user's running instance. A caller that asks explicitly (`"switch_model": true` next to `"model"`, crispz-dataset-studio scoring a LoRA on its checkpoint) now gets the switch, said in the result's warnings and in the log; the model stays loaded after the call. Without the flag nothing changes (the warning names the flag). `cli_caps` announces `supports.switch_model`, the same field as crispz-klein. Tests in `tests/test_protocol.py`.
 
->>>>>>> 018d24055a533412aa43aaac22ad972d1933e7cb
 
 ## Unreleased : cli_faces answered an ImportError
 
