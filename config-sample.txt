@@ -29,6 +29,13 @@
     "caption_model": "blip-large",
     "_caption_model_help": "Auto-describe model: blip-large (default, local) | blip-base | ollama:<vision model> (listed in Prompt AI once Ollama is detected; blip-large takes over if Ollama fails)",
 
+    "_q21_schedule_help": "Qwen-Image 2.1 checkpoints only. auto (default): Turbo files run on their 8 saved steps with CFG off, non-distilled ones take the Steps and CFG of the UI (decided from '<stem>.civitai.json', then from 'base' in the file name). turbo | full force it for every 2.1 checkpoint, e.g. full when a file shows a grid pattern. Env: QWEN21_SCHEDULE.",
+    "q21_schedule": "auto",
+    "_nvfp4_text_encoder_help": "Qwen-Image 2.1: path of a local NVFP4 text encoder file. Empty = the one of BennyDaBall/Qwen-Image-2.1-Turbo-NVFP4, downloaded once. Env: QWEN_NVFP4_ENCODER.",
+    "nvfp4_text_encoder": "",
+    "_nvfp4_base_repo_help": "Qwen-Image 2.1: repo that provides the VAE, processor and scheduler. Empty = Qwen/Qwen-Image-2.1-Turbo. Env: QWEN_NVFP4_BASE.",
+    "nvfp4_base_repo": "",
+
     "_performance_presets_help": "name -> [steps, guidance] or [steps, guidance, lora_file]. A 3rd value applies that LoRA (slot 1) when the preset is selected. A distilled Lightning LoRA enables 8 steps + guidance 1 (no CFG) = fast & good. Put the LoRA in loras_dir and set its filename here.",
     "_performance_presets_merge_help": "true (default): the app's own presets missing from your performance_presets are added after yours, so a config.txt copied from an older sample keeps showing the presets added since (said in the log). false: your list is the whole list.",
     "performance_presets_merge": true,
