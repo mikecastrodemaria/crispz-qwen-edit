@@ -636,6 +636,21 @@ The text encoder (9.3 GB) and the VAE (0.7 GB) download on first use. `nvfp4_tex
 `config.txt` (env `QWEN_NVFP4_ENCODER`) points to a local encoder file, `nvfp4_base_repo`
 (env `QWEN_NVFP4_BASE`) replaces the repo that provides the VAE, processor and scheduler.
 
+The same path takes the other Qwen-Image 2.1 checkpoints found on Civitai, recognised by their
+structure whatever their name: FP8 (scaled or not, gate/up fused or split) stays in FP8, and
+BF16/FP16 files are converted to FP8 at load time (7.1 GB on the card instead of 14.2 GB, which
+leaves room for the text encoder on a 32 GB card). Only the NVFP4 file needs a Blackwell card.
+INT8 builds, ComfyUI "convrot" included, stay in INT8. All of them need `.venv-nvfp4`: start
+`run_nvfp4.bat`, or answer Y to the question of `run.bat`. A Turbo checkpoint runs on its saved
+8-step schedule with CFG off. A non-distilled one (a fine-tune of the 2.1 base) would come out
+with a grid pattern there, so it takes the full schedule with the Steps and CFG of the UI: set
+them to what its author advises. The choice is made from the author's settings saved by the
+Civitai fetch (`<stem>.civitai.json`), or failing that from the word "base" in the file name;
+`q21_schedule = turbo|full` in `config.txt` (env
+`QWEN21_SCHEDULE`) forces it. A file of another model
+family left in the Qwen folder (Krea 2, a video DiT...) is refused at once instead of going
+through the dequant loader.
+
 While the Qwen checkpoint is the NVFP4 file, the Edit tab uses it too, whatever its own model
 setting says: one model generates and edits. Picking another checkpoint brings the Edit
 setting back.

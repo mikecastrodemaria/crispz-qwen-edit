@@ -27,10 +27,10 @@ if errorlevel 1 (
     if errorlevel 1 ( set PYCMD=py ) else ( set PYCMD=py -3.10 )
 )
 
-REM Qwen-Image 2.1 in native NVFP4 runs from its own venv: ask when that venv exists and
+REM Every Qwen-Image 2.1 checkpoint (NVFP4, FP8, BF16, INT8) runs from its own venv: ask when that venv exists and
 REM nothing chose yet (run_nvfp4.bat, --nvfp4, --no-nvfp4). No answer = the regular venv.
 if "!USE_VENV!"=="1" if not defined CRISPZ_VENV if not defined NVFP4_ASKED if exist ".venv-nvfp4\Scripts\python.exe" (
-    choice /C YN /T 10 /D N /M "Start with Qwen-Image 2.1 NVFP4 (.venv-nvfp4)? No in 10 s"
+    choice /C YN /T 10 /D N /M "Use a Qwen-Image 2.1 checkpoint this time (NVFP4, FP8, BF16, INT8)? No in 10 s"
     if !errorlevel!==1 set CRISPZ_VENV=.venv-nvfp4
 )
 

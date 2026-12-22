@@ -10,6 +10,7 @@ Needs its own environment (requirements-nvfp4.txt): Python >= 3.11, torch cu130 
 transformers 5, a recent diffusers and comfy-kitchen. Every heavy import is lazy, so this
 module imports fine in the regular venv and runtime_problem() says what is missing.
 """
+import re
 import types
 
 DEFAULT_BASE_REPO = "Qwen/Qwen-Image-2.1-Turbo"
@@ -18,11 +19,13 @@ DEFAULT_ENCODER_FILE = "text_encoders/qwen3vl_8b_turbo_nvfp4.safetensors"
 DEFAULT_TRANSFORMER_FILE = "diffusion_models/qwen_image_2.1_turbo_nvfp4.safetensors"
 
 LAYOUT = "TensorCoreNVFP4Layout"
-_QUANT_SUFFIXES = (".weight_scale", ".weight_scale_2", ".comfy_quant")
+# comfy_attention.config: a hint on which attention kernel ComfyUI should use, no weights in it.
+_QUANT_SUFFIXES = (".weight_scale", ".weight_scale_2", ".comfy_quant", ".comfy_attention.config")
 _FUSED_GATE = "img_mlp.gate_up.weight"
 _MIN_CUDA = (13,)
 _MIN_SM_MAJOR = 10
 _PROMPT_MEMO_MAX = 8
+TURBO_MAX_STEPS = 12        # distilled checkpoints are advised at 4 to 10 steps
 
 
 def header_is_nvfp4(hdr):
@@ -36,23 +39,95 @@ def header_is_nvfp4(hdr):
     return False
 
 
-def runtime_problem(check_device=True):
-    """What prevents the native path in this environment (an actionable str), or None."""
-    hint = "install requirements-nvfp4.txt in a dedicated venv (see README)"
+def header_is_qwen21(hdr):
+    """True for a Qwen-Image 2.1 transformer, whatever its format: only 2.1 projects the text
+    through txt_in.in_layer (Qwen-Image 1 / 2512 has a single txt_in)."""
+    return any(k.endswith("txt_in.in_layer.weight") for k in (hdr or {}))
+
+
+def header_format(hdr):
+    """A short label of how a 2.1 checkpoint stores its linear weights, for the log."""
+    if header_is_nvfp4(hdr):
+        return "NVFP4"
+    kinds = {str(v.get("dtype", "")).upper() for k, v in (hdr or {}).items()
+             if isinstance(v, dict) and k.endswith(".weight")}
+    if "I8" in kinds:
+        return "INT8"
+    if "F8_E4M3" in kinds:
+        return "FP8"
+    return "BF16" if "BF16" in kinds else ("/".join(sorted(kinds)) or "?")
+
+
+def header_problem(hdr):
+    """Why a 2.1 checkpoint cannot be loaded here (an actionable str), or None."""
+    for k, v in (hdr or {}).items():
+        if (isinstance(v, dict) and k.endswith(".weight") and k + "_scale" not in hdr
+                and str(v.get("dtype", "")).upper() == "I8"):
+            return (f"INT8 weights without their scale ({k}): this quantization is not supported, "
+                    "use the FP8, NVFP4 or BF16 version")
+    return None
+
+
+def sidecar_recommended(path):
+    """The author's settings saved by the Civitai fetch in '<stem>.civitai.json'
+    ({'steps': 40, 'guidance': 3.0, 'sampler': 'Euler', ...}), or {} when there is none."""
+    import json
+    import os
+    try:
+        with open(os.path.splitext(path)[0] + ".civitai.json", encoding="utf-8") as f:
+            return (json.load(f) or {}).get("recommended") or {}
+    except Exception:
+        return {}
+
+
+def is_turbo(reco, name=""):
+    """True when a 2.1 checkpoint should run on the Turbo schedule: the 8 sigmas saved in the
+    base repo, CFG off. False -> the full schedule, with the UI's steps and CFG.
+    `reco` is sidecar_recommended(): may be {} (no sidecar) or miss either key. With no
+    advice at all: Turbo, what the official files and most Civitai merges are, unless the
+    file name says "base" (noct_q_v4_base_nvfp4, merged on the non-distilled 2.1).
+    Measured: the official Turbo (no sidecar) is clean on its schedule; FinalCut
+    (steps 25, guidance 1.0) and fwaunTune (steps 40, guidance 3.0) both show a grid at 8 steps
+    and are clean at their own settings."""
+    def number(key, default):
+        try:
+            return float(reco.get(key))
+        except (TypeError, ValueError):
+            return default
+    if not reco.get("steps"):
+        words = re.split(r"[^a-z0-9]+", name.lower())
+        if "base" in words and "turbo" not in words:
+            return False
+    return number("steps", 8) <= TURBO_MAX_STEPS and number("guidance", 1.0) <= 1.5
+
+
+def runtime_problem(check_device=True, nvfp4=True):
+    """What prevents the 2.1 path in this environment (an actionable str), or None.
+    `nvfp4`: the transformer itself is NVFP4 (needs a Blackwell card). The text encoder is
+    always the NVFP4 one, dequantized at load time, so comfy-kitchen is needed in any case."""
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
+    if os.path.isdir(os.path.join(here, ".venv-nvfp4")):
+        hint = ("close the app and start run_nvfp4.bat (or answer Y to the question of run.bat): "
+                "every Qwen-Image 2.1 checkpoint runs from .venv-nvfp4")
+    else:
+        hint = "install requirements-nvfp4.txt in a dedicated venv (see README)"
     try:
         import torch
         import diffusers
         import comfy_kitchen  # noqa: F401
     except ImportError as e:
-        return f"NVFP4 needs {e.name or e}: {hint}"
+        return f"Qwen-Image 2.1 needs {e.name or e}, absent from this environment; {hint}"
     if not hasattr(diffusers, "QwenImage21Pipeline"):
         return f"this diffusers ({diffusers.__version__}) has no QwenImage21Pipeline: {hint}"
     cuda = tuple(int(x) for x in str(torch.version.cuda or "0").split("."))
     if cuda < _MIN_CUDA:
-        return f"NVFP4 needs torch built for CUDA 13 or later, found {torch.version.cuda}: {hint}"
+        return f"Qwen-Image 2.1 needs torch built for CUDA 13 or later, found {torch.version.cuda}: {hint}"
     if check_device:
         if not torch.cuda.is_available():
-            return "NVFP4 runs natively on an NVIDIA GPU only, and none is available"
+            return "Qwen-Image 2.1 runs on an NVIDIA GPU only, and none is available"
+        if not nvfp4:
+            return None
         major = torch.cuda.get_device_properties(0).major
         if major < _MIN_SM_MAJOR:
             return (f"NVFP4 needs a Blackwell card (compute capability 10+), "
@@ -107,6 +182,85 @@ def _layer_class():
     return NVFP4Linear
 
 
+def _fp8_class():
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    class FP8Linear(nn.Module):
+        """A linear layer whose weights stay in FP8 (half of bf16 in memory) and are widened
+        to the input's dtype for each call. The per-tensor scale multiplies the output: a
+        single number, cheaper there than on the whole matrix."""
+
+        def __init__(self, weight, scale, bias=None):
+            super().__init__()
+            self.weight = nn.Parameter(weight, requires_grad=False)
+            self.register_buffer("scale", scale)
+            self.bias = bias
+
+        def forward(self, x):
+            out = F.linear(x, self.weight.to(x.dtype)) * self.scale.to(x.dtype)
+            return out + self.bias if self.bias is not None else out
+
+    return FP8Linear
+
+
+def hadamard(n):
+    """The ConvRot 'regular' Hadamard matrix (not Sylvester's): this H4 extended by Kronecker
+    products, orthonormal and symmetric, so it is its own inverse."""
+    import torch
+    h4 = torch.tensor([[1., 1., 1., -1.], [1., 1., -1., 1.], [1., -1., 1., 1.], [-1., 1., 1., 1.]])
+    h = h4
+    while h.shape[0] < n:
+        h = torch.kron(h, h4)
+    if h.shape[0] != n:
+        raise RuntimeError(f"convrot group size {n} is not a power of 4")
+    return h / n ** 0.5
+
+
+def _int8_class():
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    class Int8Linear(nn.Module):
+        """A linear layer whose weights stay in INT8 (exact in bf16), with one scale per output
+        row. ConvRot files store W @ H by groups of inputs: the input gets the same rotation,
+        which cancels it. Rotating the weights back instead would need a second, lossy
+        quantization."""
+
+        def __init__(self, weight, scale, group=0, bias=None):
+            super().__init__()
+            self.weight = nn.Parameter(weight, requires_grad=False)
+            self.register_buffer("scale", scale.flatten())
+            self.register_buffer("rot", hadamard(group).to(weight.device) if group else None)
+            self.bias = bias
+
+        def forward(self, x):
+            if self.rot is not None:
+                x = (x.unflatten(-1, (-1, self.rot.shape[0])) @ self.rot.to(x.dtype)).flatten(-2)
+            out = F.linear(x, self.weight.to(x.dtype)) * self.scale.to(x.dtype)
+            return out + self.bias if self.bias is not None else out
+
+    return Int8Linear
+
+
+def to_fp8(t):
+    """(float8_e4m3fn weights, float32 per-tensor scale) of a full-precision matrix: the
+    largest value maps to 448, the format's maximum."""
+    import torch
+    t = t.float()
+    scale = t.abs().amax().clamp(min=1e-12) / 448.0
+    return (t / scale).to(torch.float8_e4m3fn), scale
+
+
+def stored_as_fp8(file_dtype):
+    """Whether a linear weight read as `file_dtype` (safetensors name: "BF16", "F16", "F32")
+    is kept in FP8 in memory rather than in bf16. FP8 and NVFP4 weights never come here:
+    they stay as they are. Always FP8: a bf16 2.1 transformer (14.2 GB) next to the text
+    encoder brought on the card for each new prompt (about 16 GB) peaks near 31 GB, past what a
+    32 GB card holds without spilling; in FP8 it takes 7.1 GB."""
+    return True
+
+
 def packed_tensor(f, key, dtype, device, shape=None):
     """QuantizedTensor for the X.weight `key` of an open safetensors file. A packed row holds
     two values per byte, hence the default shape."""
@@ -125,7 +279,11 @@ def _fused_forward(self, x):
 
 
 def load_transformer(path, base_repo, dtype, device):
-    """A QwenImage21Transformer2DModel whose quantized layers stay packed, on `device`."""
+    """A QwenImage21Transformer2DModel on `device`, from any 2.1 checkpoint: NVFP4 layers stay
+    packed, FP8 (scaled or not) and INT8 (ConvRot or not) layers stay as they are, full-precision layers follow
+    stored_as_fp8(). Everything else (norms...) is loaded in `dtype`."""
+    import json
+    import torch
     import torch.nn as nn
     from accelerate import init_empty_weights
     from diffusers import QwenImage21Transformer2DModel as Model
@@ -135,7 +293,8 @@ def load_transformer(path, base_repo, dtype, device):
     with init_empty_weights():
         model = Model.from_config(cfg)
     want = set(model.state_dict())
-    NVFP4Linear = _layer_class()
+    NVFP4Linear = _layer_class() if _has_nvfp4(path) else None
+    FP8Linear, Int8Linear = _fp8_class(), _int8_class()
     with safe_open(path, framework="pt", device="cpu") as f:
         keys = set(f.keys())
         have = expected_keys(keys)
@@ -144,38 +303,79 @@ def load_transformer(path, base_repo, dtype, device):
                 f"{path}: not a Qwen-Image 2.1 transformer ({len(want - have)} missing keys, "
                 f"e.g. {sorted(want - have)[:2]}; {len(have - want)} unknown, "
                 f"e.g. {sorted(have - want)[:2]})")
+
+        def scale_of(mod):
+            k = mod + ".weight_scale"
+            return (f.get_tensor(k).float() if k in keys else torch.ones(())).to(device)
+
+        def rotation_of(mod):
+            k = mod + ".comfy_quant"
+            q = json.loads(bytes(f.get_tensor(k).tolist())) if k in keys else {}
+            if q.get("format", "int8_tensorwise") != "int8_tensorwise":
+                raise RuntimeError(f"{path}: {mod} is in {q['format']}, not supported")
+            return int(q.get("convrot_groupsize") or 256) if q.get("convrot") else 0
+
         real = sorted(base_keys(keys))
+        done = set()
         for k in real:
-            if k + "_scale_2" not in keys:
+            mod, _, name = k.rpartition(".")
+            parent_name, _, child = mod.rpartition(".")
+            fused = child == "gate_up"
+            if name != "weight" or not (fused or isinstance(model.get_submodule(mod), nn.Linear)):
                 continue
-            mod = k.rpartition(".")[0]
-            parent_name, _, name = mod.rpartition(".")
-            parent = model.get_submodule(parent_name)
+            stored = f.get_slice(k).get_dtype().upper()
             bias = None
             if mod + ".bias" in keys:
                 bias = nn.Parameter(f.get_tensor(mod + ".bias").to(device, dtype),
                                     requires_grad=False)
-            layer = NVFP4Linear(packed_tensor(f, k, dtype, device), bias)
-            if name == "gate_up":
+                done.add(mod + ".bias")
+            if k + "_scale_2" in keys:
+                layer = NVFP4Linear(packed_tensor(f, k, dtype, device), bias)
+            elif stored == "F8_E4M3":
+                layer = FP8Linear(f.get_tensor(k).to(device), scale_of(mod), bias)
+            elif stored == "I8":
+                layer = Int8Linear(f.get_tensor(k).to(device), scale_of(mod), rotation_of(mod), bias)
+            elif stored_as_fp8(stored):
+                layer = FP8Linear(*to_fp8(f.get_tensor(k).to(device)), bias)
+            elif fused:
+                layer = nn.Linear(1, 1, bias=False, device="meta")
+                layer.weight = nn.Parameter(f.get_tensor(k).to(device, dtype), requires_grad=False)
+                layer.bias = bias
+            else:
+                continue                # a plain bf16 linear: loaded as a parameter below
+            done.add(k)
+            parent = model.get_submodule(parent_name)
+            if fused:
                 # Keep the fused matrix: a packed tensor cannot be split without
                 # dequantizing it, so the feed-forward chunks the OUTPUT instead.
                 del parent.gate_layer, parent.proj
                 parent.gate_up = layer
                 parent.forward = types.MethodType(_fused_forward, parent)
             else:
-                setattr(parent, name, layer)
+                setattr(parent, child, layer)
         for k in real:
+            if k in done:
+                continue
             mod, _, name = k.rpartition(".")
             owner = model.get_submodule(mod)
-            if isinstance(owner, NVFP4Linear):
-                continue
             t = f.get_tensor(k).to(device)
+            if t.dtype == torch.float8_e4m3fn:
+                t = t.float() * scale_of(mod)   # an FP8 norm weight: widened, not computed in FP8
             t = t.to(dtype) if t.is_floating_point() else t
             if name in owner._parameters:
                 setattr(owner, name, nn.Parameter(t, requires_grad=False))
             else:
                 owner.register_buffer(name, t)
     return model.eval()
+
+
+def _has_nvfp4(path):
+    """Whether the file holds NVFP4 layers, so comfy-kitchen is only imported when needed."""
+    import json
+    import struct
+    with open(path, "rb") as fh:
+        n = struct.unpack("<Q", fh.read(8))[0]
+        return header_is_nvfp4(json.loads(fh.read(n)))
 
 
 def load_text_encoder(path, base_repo, dtype, device):

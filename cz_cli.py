@@ -839,6 +839,7 @@ def cli_main(argv=None):
             else:
                 _log("auth: IGNORED (expected \"user:password\")")
         build_ui().launch(auth=_auth,
+                          show_error=True,   # the reason of a refusal, not a bare "Error"
                           allowed_paths=[os.path.join(HERE, "styles", "samples"),
                                          os.path.join(HERE, "tags"),
                                          _ab_resolve_dir(DEFAULT_OUTPUT_DIR),

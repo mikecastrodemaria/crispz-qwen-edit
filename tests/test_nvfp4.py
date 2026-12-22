@@ -1,6 +1,7 @@
-"""Unit tests for the native NVFP4 path (cz_nvfp4 + its branches in cz_pipeline).
+"""Unit tests for the Qwen-Image 2.1 path: native NVFP4, FP8 and BF16 checkpoints (cz_nvfp4 +
+its branches in cz_pipeline).
 
-No model is loaded. Only the layer test touches the GPU, and it is skipped without one
+Only tiny models are built, on the CPU. Only the NVFP4 layer test touches the GPU, and it is skipped without one
 (CUDA_VISIBLE_DEVICES=-1 hides the card; an empty value does not survive on Windows) or outside the NVFP4 venv.
 
 Run:  .venv/Scripts/python tests/test_nvfp4.py
@@ -43,7 +44,7 @@ def test_encoder_keys():
 
 
 class FakePipe:
-    _cz_nvfp4_path = "x.safetensors"
+    _cz_q21_path = "x.safetensors"
 
     def __init__(self):
         self.kw = None
@@ -68,7 +69,7 @@ def test_edit_loras_are_refused_not_dropped():
     try:
         P._apply_edit_loras(FakePipe())
     except RuntimeError as e:
-        assert "NVFP4" in str(e)
+        assert "Qwen-Image 2.1" in str(e)
     else:
         raise AssertionError("an edit without its LoRA would be a false result")
     finally:
@@ -127,7 +128,8 @@ def test_edit_list_offers_an_nvfp4_file_whatever_its_name():
         with open(os.path.join(d, name), "wb") as f:
             f.write(struct.pack("<Q", len(raw)) + raw)
 
-    dit = {"transformer_blocks.0.attn.to_q.weight": {"dtype": "U8", "shape": [4, 2], "data_offsets": [0, 0]},
+    dit = {"txt_in.in_layer.weight": {"dtype": "BF16", "shape": [4, 4], "data_offsets": [0, 0]},
+           "transformer_blocks.0.attn.to_q.weight": {"dtype": "U8", "shape": [4, 2], "data_offsets": [0, 0]},
            "transformer_blocks.0.attn.to_q.weight_scale_2": {"dtype": "F32", "shape": [], "data_offsets": [0, 0]}}
     write("qwen_image_2.1_turbo_nvfp4.safetensors", dit)
     write("plain_model.safetensors",
@@ -144,7 +146,7 @@ def test_edit_list_offers_an_nvfp4_file_whatever_its_name():
 def test_edit_model_follows_an_nvfp4_checkpoint():
     import types
     saved = (P.ZIMAGE_TRANSFORMER, P.OMNI_MODEL, P._DERIVED, P._OMNI_REPO,
-             P._is_nvfp4_path, P._load_omni)
+             P._is_q21_path, P._load_omni)
     loads = []
 
     def fake_load():
@@ -153,7 +155,7 @@ def test_edit_model_follows_an_nvfp4_checkpoint():
         P._DERIVED["omni"] = types.SimpleNamespace(repo=P._OMNI_REPO)
         return P._DERIVED["omni"]
 
-    P._is_nvfp4_path = lambda p: bool(p) and str(p).endswith("nvfp4.safetensors")
+    P._is_q21_path = lambda p: bool(p) and str(p).endswith("nvfp4.safetensors")
     P._load_omni = fake_load
     try:
         P.OMNI_MODEL, P._DERIVED, P._OMNI_REPO = "edit2511.gguf", {}, None
@@ -167,12 +169,144 @@ def test_edit_model_follows_an_nvfp4_checkpoint():
         assert loads == ["edit2511.gguf", "x_nvfp4.safetensors", "edit2511.gguf"]
     finally:
         (P.ZIMAGE_TRANSFORMER, P.OMNI_MODEL, P._DERIVED, P._OMNI_REPO,
-         P._is_nvfp4_path, P._load_omni) = saved
+         P._is_q21_path, P._load_omni) = saved
+
+
+def test_qwen21_headers_whatever_their_format():
+    w = lambda d: {"dtype": d, "shape": [4, 4], "data_offsets": [0, 0]}
+    q21 = {"txt_in.in_layer.weight": w("F8_E4M3"), "img_in.weight": w("F8_E4M3")}
+    assert N.header_is_qwen21(q21) and N.header_format(q21) == "FP8"
+    assert N.header_format({**q21, "img_in.weight": w("BF16"), "txt_in.in_layer.weight": w("BF16")}) == "BF16"
+    int8 = {"txt_in.in_layer.weight": w("I8"), "txt_in.in_layer.weight_scale": w("F32")}
+    assert N.header_format(int8) == "INT8" and N.header_problem(int8) is None
+    assert "INT8" in N.header_problem({"txt_in.in_layer.weight": w("I8")})       # no scale
+    assert N.header_problem(q21) is None
+    assert not N.header_is_qwen21({"txt_in.weight": w("BF16"), "img_in.weight": w("BF16")})  # 2512
+
+
+def test_turbo_or_full_schedule():
+    assert N.is_turbo({}) and N.is_turbo({"steps": 8, "guidance": 1.0}) and N.is_turbo({"steps": None})
+    assert not N.is_turbo({"steps": 25, "guidance": 1.0})        # FinalCut: a grid at 8 steps
+    assert not N.is_turbo({}, "noct_q_v4_base_nvfp4.safetensors")
+    assert N.is_turbo({}, "x_base_turbo.safetensors") and N.is_turbo({}, "database_v2.safetensors")
+    assert not N.is_turbo({"steps": "40", "guidance": 3.0})      # fwaunTune
+
+
+def test_q21_call_follows_the_schedule():
+    import cz_pipeline as P
+    seen = {}
+
+    class Pipe:
+        _cz_q21_path = "x.safetensors"
+        _cz_q21_turbo = True
+
+        def __call__(self, **kw):
+            seen.clear()
+            seen.update(kw)
+    pipe = Pipe()
+    kw = dict(prompt="a", num_inference_steps=40, true_cfg_scale=3.0, negative_prompt=None)
+    P._qwen_call(pipe, **kw)
+    assert seen["true_cfg_scale"] == 1.0 and seen["negative_prompt"] is None
+    pipe._cz_q21_turbo = False
+    P._qwen_call(pipe, **kw)
+    assert seen["true_cfg_scale"] == 3.0 and seen["negative_prompt"] == " "
+
+
+def test_to_fp8_round_trip():
+    import torch
+    t = torch.randn(64, 32) * 3
+    q, scale = N.to_fp8(t)
+    assert q.dtype == torch.float8_e4m3fn and scale.ndim == 0
+    back = q.float() * scale
+    assert (back - t).abs().max() <= t.abs().max() * 0.07      # 3 mantissa bits
+
+
+TINY = {"_class_name": "QwenImage21Transformer2DModel", "num_layers": 1, "attention_head_dim": 8,
+        "num_attention_heads": 2, "context_in_dim": 16, "in_channels": 4, "out_channels": 4,
+        "axes_dims_rope": [2, 3, 3]}
+
+
+def _tiny_checkpoint(fmt, d):
+    """A random tiny 2.1 transformer written in one of the layouts met on Civitai/HF, plus its
+    reference weights (what the file means once widened to float32)."""
+    import json
+    import torch
+    from diffusers import QwenImage21Transformer2DModel as Model
+    from safetensors.torch import save_file
+    os.makedirs(os.path.join(d, "transformer"), exist_ok=True)
+    with open(os.path.join(d, "transformer", "config.json"), "w") as f:
+        json.dump(TINY, f)
+    torch.manual_seed(0)
+    model = Model.from_config(Model.load_config(d, subfolder="transformer"))
+    linears = {n + ".weight" for n, m in model.named_modules() if isinstance(m, torch.nn.Linear)}
+    ref, out = {}, {}
+    for k, t in model.state_dict().items():
+        t = t.float() + (0.5 if "norm" in k else 0)              # norms are not all ones
+        if fmt == "fp8_raw" or (fmt == "fp8_scaled" and k in linears):
+            scale = t.abs().amax() / 448 if fmt == "fp8_scaled" else torch.tensor(1.0)
+            q = (t / scale).to(torch.float8_e4m3fn)
+            ref[k] = q.float() * scale
+            out[k] = q
+            if fmt == "fp8_scaled":
+                out[k[:-len("weight")] + "weight_scale"] = scale.float()
+                out[k[:-len("weight")] + "comfy_quant"] = torch.tensor(list(b'{"format":"float8_e4m3fn"}'), dtype=torch.uint8)
+        elif fmt == "int8_convrot" and k in linears and ".attn." in k:
+            rot = (t.unflatten(-1, (-1, 4)) @ N.hadamard(4)).flatten(-2)   # as ComfyUI writes it
+            scale = rot.abs().amax(1, keepdim=True) / 127
+            ref[k] = t
+            out[k] = (rot / scale).round().to(torch.int8)
+            out[k + "_scale"] = scale
+            blob = b'{"format": "int8_tensorwise", "convrot": true, "convrot_groupsize": 4}'
+            out[k[:-len("weight")] + "comfy_quant"] = torch.tensor(list(blob), dtype=torch.uint8)
+            out["transformer_blocks.0.attn.comfy_attention.config"] = torch.zeros(4, dtype=torch.uint8)
+        else:
+            ref[k] = t.to(torch.bfloat16).float()
+            out[k] = t.to(torch.bfloat16)
+    if fmt != "fp8_scaled":                                       # ComfyUI fuses gate + up
+        for k in [k for k in out if k.endswith("img_mlp.gate_layer.weight")]:
+            up = k.replace("gate_layer", "proj")
+            out[k.replace("gate_layer", "gate_up")] = torch.cat([out.pop(k), out.pop(up)])
+    path = os.path.join(d, fmt + ".safetensors")
+    save_file(out, path)
+    return path, ref
+
+
+def test_loads_every_qwen21_layout_on_the_cpu():
+    try:
+        import diffusers
+        if not hasattr(diffusers, "QwenImage21Transformer2DModel"):
+            raise ImportError
+    except ImportError:
+        print("  skipped (needs the Qwen-Image 2.1 venv: .venv-nvfp4)")
+        return
+    import tempfile
+    import torch
+    import torch.nn.functional as F
+    for fmt in ("fp8_raw", "fp8_scaled", "bf16", "int8_convrot"):
+        d = tempfile.mkdtemp()
+        path, ref = _tiny_checkpoint(fmt, d)
+        model = N.load_transformer(path, d, torch.bfloat16, "cpu")
+        assert not [n for n, p in model.named_parameters() if p.is_meta], fmt
+        torch.manual_seed(1)
+        x = torch.randn(3, 16, dtype=torch.bfloat16)
+        blk = model.transformer_blocks[0]
+        for name in ("attn.to_q", "attn.to_out.0"):
+            got = blk.get_submodule(name)(x).float()
+            want = x.float() @ ref[f"transformer_blocks.0.{name}.weight"].T
+            assert F.cosine_similarity(got.flatten(), want.flatten(), dim=0) > 0.99, (fmt, name)
+        p = "transformer_blocks.0.img_mlp."
+        gate = x.float() @ ref[p + "gate_layer.weight"].T
+        up = x.float() @ ref[p + "proj.weight"].T
+        want = (F.silu(gate) * up) @ ref[p + "out.weight"].T
+        got = blk.img_mlp(x).float()
+        assert F.cosine_similarity(got.flatten(), want.flatten(), dim=0) > 0.99, (fmt, "mlp")
+        norm = "transformer_blocks.0.attn.norm_q.weight"
+        assert torch.allclose(model.state_dict()[norm].float(), ref[norm], atol=1e-2), (fmt, "norm")
 
 
 def test_regular_venv_gets_an_actionable_reason():
     problem = N.runtime_problem(check_device=False)
-    assert problem is None or "requirements-nvfp4" in problem
+    assert problem is None or "nvfp4" in problem
 
 
 def test_native_layer_matches_the_dequantized_one():
