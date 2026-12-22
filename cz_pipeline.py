@@ -2790,8 +2790,15 @@ def _apply_edit_loras(pipe):
         wanted.append((EDIT_SPEED["path"], 1.0))
     if _is_q21_pipe(pipe):
         if wanted:
-            raise RuntimeError("edit LoRAs and the fast mode are not available on the "
-                               "Qwen-Image 2.1 path; turn them off (nothing was generated)")
+            # Name what is on: "turn them off" left the user guessing which of the two.
+            fixes = []
+            if EDIT_LORAS and EDIT_LORAS_ENABLED:
+                fixes.append("set 'Edit LoRA' to None (active: "
+                             + ", ".join(os.path.basename(p) for p, _ in EDIT_LORAS) + ")")
+            if EDIT_SPEED and EDIT_SPEED.get("path"):
+                fixes.append(f"set 'Edit speed' to Off (active: {EDIT_SPEED.get('name', '?')})")
+            raise RuntimeError("Qwen-Image 2.1 cannot use the Qwen-Image-Edit LoRAs: "
+                               + " and ".join(fixes) + ". Nothing was generated")
         return
     ok, _APPLIED_EDIT_LORAS = _sync_adapters(pipe, wanted, _APPLIED_EDIT_LORAS,
                                              tag="edit LoRA")

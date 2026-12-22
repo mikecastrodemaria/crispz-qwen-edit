@@ -25,6 +25,7 @@ _FUSED_GATE = "img_mlp.gate_up.weight"
 _MIN_CUDA = (13,)
 _MIN_SM_MAJOR = 10
 _PROMPT_MEMO_MAX = 8
+VENV_MARK = False           # remember_venv() writes only once the app is launched (cz_cli)
 TURBO_MAX_STEPS = 12        # distilled checkpoints are advised at 4 to 10 steps
 
 
@@ -103,8 +104,11 @@ def is_turbo(reco, name=""):
 
 def remember_venv(is_q21, root=None):
     """Leaves run.bat a mark (cache/last_model_q21) saying whether the last checkpoint loaded was
-    a 2.1 one: its question then defaults to the venv that checkpoint needs."""
+    a 2.1 one: its question then defaults to the venv that checkpoint needs. Only the launched app does
+    it: a test or a script loading a model must not change how the app starts."""
     import os
+    if not (VENV_MARK or root):
+        return
     mark = os.path.join(root or os.path.dirname(os.path.abspath(__file__)), "cache", "last_model_q21")
     try:
         if is_q21:

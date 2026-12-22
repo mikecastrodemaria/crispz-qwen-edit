@@ -981,6 +981,32 @@ def _ui_edit_lora_apply(label, weight, progress=gr.Progress()):
                      value=cz_edit_loras.status_label(name)), note
 
 
+def _ui_edit_sync():
+    """Page load: the edit LoRA and speed really active on the server. The page is built once
+    at start, so a reload showed 'None' / 'Off' while the earlier choice still applied.
+    Returns (preset, weight, status, speed)."""
+    import cz_edit_loras
+    speed = (cz_pipeline.EDIT_SPEED or {}).get("name") or "Off"
+    if not cz_pipeline.EDIT_LORAS:
+        return gr.update(value="None"), gr.update(), "", gr.update(value=speed)
+    path, weight = cz_pipeline.EDIT_LORAS[0]
+    idx = cz_edit_loras.local_index()
+    label = os.path.basename(path)
+    choices = _edit_lora_choices()
+    for n in cz_edit_loras.names():
+        try:
+            if os.path.normcase(cz_edit_loras.resolve(n, download=False)) == os.path.normcase(path):
+                label = cz_edit_loras.status_label(n, index=idx)
+                break
+        except Exception:
+            continue        # not downloaded: not the active one
+    if label not in choices:
+        choices.append(label)
+    return (gr.update(choices=choices, value=label), gr.update(value=weight),
+            f"Edit LoRA: **{cz_edit_loras.strip_label(label)}**@{weight:g} (still active).",
+            gr.update(value=speed))
+
+
 def _ui_edit_lora_prompt(label, current):
     """The 'Use example prompt' button: puts the preset's example instruction into the
     prompt (the current prompt is kept when there is no preset)."""
@@ -4842,6 +4868,7 @@ def build_ui():
         # On page load: detects Ollama and picks the remembered vision model back up.
         demo.load(_ui_detect_ollama, [ollama_url], [ollama_model, ollama_status, caption_model_dd])
         demo.load(_ui_detect_improve_models, [ollama_url], [improve_model])
+        demo.load(_ui_edit_sync, None, [edit_lora_dd, edit_lora_w, edit_lora_status, edit_speed_dd])
         if JOB_QUEUE_ENABLED:
             # ... and re-seeds the queue from disk: the module-level snapshot taken when
             # build_ui ran goes stale on the first mutation (see _ui_queue_reload).

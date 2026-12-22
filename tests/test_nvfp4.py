@@ -69,11 +69,36 @@ def test_edit_loras_are_refused_not_dropped():
     try:
         P._apply_edit_loras(FakePipe())
     except RuntimeError as e:
-        assert "Qwen-Image 2.1" in str(e)
+        assert "Qwen-Image 2.1" in str(e) and "a.safetensors" in str(e)
+        assert "Edit speed" not in str(e)               # only what is really on
     else:
         raise AssertionError("an edit without its LoRA would be a false result")
     finally:
         P.EDIT_LORAS, P.EDIT_LORAS_ENABLED, P.EDIT_SPEED = saved
+
+
+def test_a_page_reload_shows_the_edit_lora_still_active():
+    import cz_edit_loras as E
+    import cz_ui as U
+    saved = P.EDIT_LORAS, P.EDIT_SPEED, E.resolve
+    name = E.names()[0]
+
+    def resolve(n, download=True, progress=None):
+        if n != name:
+            raise FileNotFoundError(n)
+        return "D:/loras/active.safetensors"
+    try:
+        E.resolve = resolve
+        P.EDIT_LORAS, P.EDIT_SPEED = [("D:/loras/active.safetensors", 0.8)], {"name": "Auto", "path": None}
+        dd, w, status, speed = U._ui_edit_sync()
+        assert E.strip_label(dd["value"]) == name
+        assert dd["value"] in [c[0] if isinstance(c, (tuple, list)) else c for c in dd["choices"]]
+        assert w["value"] == 0.8 and name in status and speed["value"] == "Auto"
+        P.EDIT_LORAS, P.EDIT_SPEED = [], None
+        dd, w, status, speed = U._ui_edit_sync()
+        assert dd["value"] == "None" and status == "" and speed["value"] == "Off"
+    finally:
+        P.EDIT_LORAS, P.EDIT_SPEED, E.resolve = saved
 
 
 def test_encoder_only_visits_the_device_while_encoding():

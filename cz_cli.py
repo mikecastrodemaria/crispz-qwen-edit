@@ -838,6 +838,8 @@ def cli_main(argv=None):
                 _log(f"auth: login page enabled ({len(_pairs)} account(s))")
             else:
                 _log("auth: IGNORED (expected \"user:password\")")
+        import cz_nvfp4
+        cz_nvfp4.VENV_MARK = True
         build_ui().launch(auth=_auth,
                           show_error=True,   # the reason of a refusal, not a bare "Error"
                           allowed_paths=[os.path.join(HERE, "styles", "samples"),
