@@ -59,7 +59,7 @@ if not defined RUNPY (
 echo [1/5] Python : !RUNPY!
 !RUNPY! --version 2>nul
 if errorlevel 1 (
-    echo    [ERROR] Python not found. Install Python 3.10+ then run install.bat.
+    echo    [ERROR] Python not found. Install Python 3.11 then run install.bat.
     pause & exit /b 1
 )
 echo.

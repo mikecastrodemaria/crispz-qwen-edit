@@ -42,12 +42,16 @@ fi
 echo
 
 # 1) The base Python
-if command -v python3.10 >/dev/null 2>&1; then
+# 3.11 for an isolated venv: Pillow 13 (security fixes) needs it. The shared and
+# --no-venv modes keep 3.10 first, where the inherited torch usually is.
+if [ "$ISOLATED" -eq 1 ] && command -v python3.11 >/dev/null 2>&1; then
+    PYCMD="python3.11"
+elif command -v python3.10 >/dev/null 2>&1; then
     PYCMD="python3.10"
 elif command -v python3 >/dev/null 2>&1; then
     PYCMD="python3"
 else
-    echo "[ERROR] Python not found. Install Python 3.10+."
+    echo "[ERROR] Python not found. Install Python 3.11."
     exit 1
 fi
 echo "Base Python: $PYCMD"
@@ -128,7 +132,7 @@ if [ "$REQFILE" = "requirements-lock.txt" ]; then
     echo "  (includes torch cu128, ~3.5 GB to download the first time)"
 fi
 # Pillow is filtered out of the file: gradio 5.50 declares pillow<12 and would refuse
-# to resolve with the 12.x pin. It is installed just after, with --no-deps. The pin
+# to resolve with the 13.x pin. It is installed just after, with --no-deps. The pin
 # stays in the lock so that Dependabot sees the fixed version.
 # onnxruntime (the CPU build) is filtered out too: rembg pulls it as a dependency, and
 # once installed it HIDES onnxruntime-gpu at import time (the same module name, the CPU
@@ -141,14 +145,19 @@ echo
 
 # 5bis) Pillow, installed APART and with --no-deps.
 #   gradio 5.50 declares "pillow<12.0", but the Pillow CVEs (including the ones
-#   reachable through the images the user opens) are only fixed in 12.x. That bound
-#   of gradio's is conservative: checked against this code base, Pillow 12 works.
+#   reachable through the images the user opens) are only fixed in 13.x. That bound
+#   of gradio's is conservative: checked against this code base, Pillow 13 works.
 #   So we install it afterwards, without triggering again the resolution that would
-#   refuse the combination.
-PILLOW_PIN="pillow==12.3.0"
-echo "Installing $PILLOW_PIN (apart: works around gradio's pillow<12 bound)..."
-$RUNPY -m pip install --no-deps --upgrade "$PILLOW_PIN" \
+#   refuse the combination. Pillow 13 needs Python 3.11: an older interpreter gets
+#   12.3.0 and a warning.
+echo "Installing Pillow (apart: works around gradio's pillow<12 bound)..."
+$RUNPY -m pip install --no-deps --upgrade "pillow==13.0.0; python_version>='3.11'" "pillow==12.3.0; python_version<'3.11'" \
     || echo "[WARN] Pillow install failed -> inherited version kept."
+if ! $RUNPY -c "import sys; sys.exit(sys.version_info < (3, 11))"; then
+    echo "[WARN] This environment runs Python 3.10: it keeps Pillow 12.3.0, with known"
+    echo "       security flaws when opening an untrusted image. Pillow 13 needs Python 3.11."
+    echo "       To move: install Python 3.11, rename the .venv folder, run install.sh."
+fi
 echo
 
 # 6) Check that diffusers exposes the pipeline of this model family

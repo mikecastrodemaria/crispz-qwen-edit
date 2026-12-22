@@ -48,6 +48,18 @@ still yours. A 2.1 edit made before this change does not come back identical fro
   scrolled to the clicked point; Esc, the backdrop or the X close it. Thumbnails keep
   their native click (select into the preview).
 
+## Unreleased : Python 3.11 and Pillow 13 (Dependabot alerts of December 2026)
+
+43 alerts on Pillow, 5 of them critical, are fixed only in 13.0.0, which requires Python 3.11.
+`install.bat` / `install.sh` now create the isolated `.venv` with 3.11, and the CI runs on it.
+**An existing 3.10 `.venv` keeps working** on Pillow 12.3.0, with a warning at each install or
+update. To move it: install Python 3.11, rename `.venv`, run `install.bat`. `--shared` and
+`--no-venv` still look for 3.10 first, where the inherited torch usually is.
+
+`requirements-nvfp4.txt`: transformers 5.22.1 -> 5.25.0. Same Qwen3-VL encoder keys and same
+text outputs on a small random model, tests pass on the CPU; no render was made on the GPU.
+8 alerts stay: `SECURITY.md` says why for each package.
+
 ## Unreleased : every Qwen-Image 2.1 checkpoint loads, not only NVFP4
 
 - **Input Image: the mode follows the open tab** (2026-12-23, Mike's decision, ported

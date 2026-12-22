@@ -50,10 +50,10 @@
             "cmd": ["{venv_pip}", "install", "-r", "requirements.txt"]
           },
           {
-            "name": "Pillow 12.3.0 (image-decoding CVE fixes)",
-            "cmd": ["{venv_pip}", "install", "--no-deps", "--upgrade", "pillow==12.3.0"],
+            "name": "Pillow (image-decoding CVE fixes)",
+            "cmd": ["{venv_pip}", "install", "--no-deps", "--upgrade", "pillow==13.0.0; python_version>='3.11'", "pillow==12.3.0; python_version<'3.11'"],
             "rerun_with_deps": true,
-            "warn": "Same as install.bat: gradio declares pillow<12 and pulls Pillow back down during the deps step; only 12.x fixes the image-decoding CVEs reachable here. --no-deps sets it without re-resolving the graph. Replayed after every update that reinstalls the deps."
+            "warn": "Same as install.bat: gradio declares pillow<12 and pulls Pillow back down during the deps step; only 13.x fixes the image-decoding CVEs reachable here, and it needs Python 3.11 (3.10 gets 12.3.0). --no-deps sets it without re-resolving the graph. Replayed after every update that reinstalls the deps."
           }
         ]
       },
@@ -66,10 +66,10 @@
             "cmd": ["{venv_pip}", "install", "-r", "requirements.txt"]
           },
           {
-            "name": "Pillow 12.3.0 (image-decoding CVE fixes)",
-            "cmd": ["{venv_pip}", "install", "--no-deps", "--upgrade", "pillow==12.3.0"],
+            "name": "Pillow (image-decoding CVE fixes)",
+            "cmd": ["{venv_pip}", "install", "--no-deps", "--upgrade", "pillow==13.0.0; python_version>='3.11'", "pillow==12.3.0; python_version<'3.11'"],
             "rerun_with_deps": true,
-            "warn": "Same as install.bat: gradio's pillow<12 bound pulls Pillow back down during the deps step; set 12.3.0 without re-resolving. Installed in the venv only, the inherited system Pillow is untouched."
+            "warn": "Same as install.bat: gradio's pillow<12 bound pulls Pillow back down during the deps step; set it without re-resolving (13.0.0 on Python 3.11+, else 12.3.0). Installed in the venv only, the inherited system Pillow is untouched."
           }
         ],
         "base_python_hint": "Path to be provided by the user at install time (e.g. py -3.10)."
