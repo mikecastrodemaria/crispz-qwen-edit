@@ -5,6 +5,15 @@ The app version lives in `cz_core.py` (`APP_VERSION`) and is shown in the browse
 
 ## Unreleased : every Qwen-Image 2.1 checkpoint loads, not only NVFP4
 
+- **Input Image: the mode follows the open tab** (2026-12-23, Mike's decision, ported
+  from crispz-moss): the "Input mode" radio (Upscale / img2img, Reference (Omni)) only routed
+  Generate and duplicated the tabs under it (the Reference (Omni) tab has its own button that
+  forces the edit mode); on the Upscale tab with the mode left on Reference (Omni), Generate
+  edited the references instead of the image in front of you. The radio is hidden; the
+  Reference (Omni) tab open = an edit run for Generate, any other tab = Upscale / img2img,
+  through the tabs' select event (`_ui_input_tab_mode`). The hidden component stays for
+  the queue and the XYZ grids. The tab "Upscale or img2img" is renamed "Upscale /
+  img2img", the name of the mode. Test `tests/test_input_tab_mode.py`.
 A 2.1 checkpoint is recognised by its structure, whatever its name, and goes through the 2.1
 pipeline. FinalCut (FP8) used to reach the Qwen-Image 1 loader: 18 minutes of dequantization,
 then a shape error. NVFP4, FP8 (scaled or not) and INT8 (ComfyUI "convrot" included) weights

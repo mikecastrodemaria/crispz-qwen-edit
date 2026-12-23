@@ -263,7 +263,7 @@ prompts, the Omni / FaceSwap model paths, etc.).
 ## Using a reference image (multi-reference status)
 
 **Available now — img2img.** To guide generation with a reference image, use
-**Input Image → Upscale or img2img** (uncheck "ESRGAN upscale" for a pure
+**Input Image → Upscale / img2img** (uncheck "ESRGAN upscale" for a pure
 img2img refine). One reference image + your prompt.
 
 **Available now — Vision Mix.** Input Image → **Vision Mix** tab: drop up to 4

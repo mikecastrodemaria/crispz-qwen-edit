@@ -1072,6 +1072,16 @@ def _ui_set_omni_model(repo):
     return note
 
 
+IMG2IMG_MODE = "Upscale / img2img"     # the tab AND the (hidden) input mode share the name
+
+
+def _ui_input_tab_mode(evt: gr.SelectData):
+    """The Input Image tabs -> the hidden input mode: the Reference (Omni) tab open means
+    an edit run for Generate, any other tab means Upscale / img2img (23/12/2026, the
+    visible radio that duplicated the tabs is gone; ported from crispz-moss)."""
+    return "Reference (Omni)" if getattr(evt, "value", None) == "Reference (Omni)" else IMG2IMG_MODE
+
+
 def _ui_edit_generate(*args, progress=gr.Progress(track_tqdm=True)):
     """The 'Edit' button of the Reference (Omni) tab: the same run as Generate, but forces
     use_input=True and input_mode='Reference (Omni)' (positions 4 and 6 of _ui_generate)
@@ -3905,12 +3915,19 @@ def build_ui():
                     advanced_cb = gr.Checkbox(value=False, label="Advanced", min_width=160)
 
                 with gr.Group(visible=False) as input_group:
+                    # The "Input mode" radio is HIDDEN since 23/12/2026 (Mike, ported from
+                    # crispz-moss): it only routed Generate, and it duplicated the tabs
+                    # below (the edit tab has its own button that forces the edit mode).
+                    # Now the mode follows the tab that is open (input_tabs.select
+                    # below): the Reference (Omni) tab open = an edit run, any other tab
+                    # = Upscale / img2img on the image of that tab. The component stays,
+                    # hidden, because _ui_generate, the queue and the XYZ grids read it
+                    # (_Q_IDX["input_mode"]: an edit grid is told apart by it).
                     input_mode = gr.Radio(
                         ["Upscale / img2img"] + (["Reference (Omni)"] if omni_on else []),
-                        value="Upscale / img2img", label="Input mode", visible=omni_on,
-                        info="Reference (Omni) = compose from several reference images + prompt.")
-                    with gr.Tabs():
-                        with gr.Tab("Upscale or img2img"):
+                        value="Upscale / img2img", label="Input mode", visible=False)
+                    with gr.Tabs() as input_tabs:
+                        with gr.Tab(IMG2IMG_MODE):
                             with gr.Row():
                                 inp = _crop_input("Drop image here / click to upload", 300)
                                 with gr.Column():
@@ -4057,7 +4074,7 @@ def build_ui():
                                         "(Ref 2 = light/style reference for 2-image presets, up to "
                                         "4 refs to compose), pick an Edit LoRA preset if you want, "
                                         "write the instruction in the prompt, then click **Edit** "
-                                        "below (or Generate with Input mode = Reference (Omni)). "
+                                        "below (or Generate while this tab is open). "
                                         "Steps/guidance: Settings, unless Edit speed is on.*")
                                     omni_check_btn2 = gr.Button("Check Omni model availability",
                                                                 size="sm")
@@ -4833,6 +4850,7 @@ def build_ui():
         btn.click(_ui_generate, inputs=_gen_inputs, outputs=_gen_outputs)
         # The Reference (Omni) tab's Edit button: same inputs/outputs, forced routing.
         omni_edit_btn.click(_ui_edit_generate, inputs=_gen_inputs, outputs=_gen_outputs)
+        input_tabs.select(_ui_input_tab_mode, None, [input_mode])
         if JOB_QUEUE_ENABLED:
             _q_panel = [queue_state, queue_sel, queue_md, queue_add_btn]
             queue_add_btn.click(_ui_queue_add, [*_gen_inputs, queue_state], _q_panel)
