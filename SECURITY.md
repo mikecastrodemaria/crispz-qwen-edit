@@ -72,8 +72,9 @@ An environment still on Python 3.10 keeps Pillow 12.3.0 and its 43 flaws: `insta
 | rembg 2.0.57 | 1 | The HTTP server, never started here. Fixed in 2.0.82, which requires numpy >= 2.3 (1.26.4 here). |
 | accelerate 1.14.0 | 1 | `load_checkpoint_in_model`, not called here. No fix: 1.15.0 would close the alert (the advisory stops at 1.14.0), but 1.15.0 and 1.16.0 still have the same code. |
 
-`requirements-nvfp4.txt` leaves pillow unpinned and gradio's bound resolves it to 11.3.0:
-Dependabot does not report it, but that environment has the older Pillow flaws as well.
+`requirements-nvfp4.txt` leaves pillow unpinned and gradio's bound resolves it to 11.3.0, which
+Dependabot does not report. `install.bat` then puts 13.0.0 in `.venv-nvfp4` with `--no-deps`; an
+environment made by hand needs that second command too (README).
 
 ### Assessed — not reachable in this application
 

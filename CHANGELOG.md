@@ -58,6 +58,7 @@ update. To move it: install Python 3.11, rename `.venv`, run `install.bat`. `--s
 
 `requirements-nvfp4.txt`: transformers 5.22.1 -> 5.25.0. Same Qwen3-VL encoder keys and same
 text outputs on a small random model, tests pass on the CPU; no render was made on the GPU.
+`install.bat --nvfp4` also puts Pillow 13.0.0 in `.venv-nvfp4`, which stayed on 11.3.0 before.
 8 alerts stay: `SECURITY.md` says why for each package.
 
 ## Unreleased : every Qwen-Image 2.1 checkpoint loads, not only NVFP4
