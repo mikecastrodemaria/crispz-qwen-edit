@@ -3251,6 +3251,22 @@ def _load_omni():
 
 
 @_gpu_serial
+def _edit_seed(pipe, seed, refs):
+    """The seed of the starting noise of an edit. On Qwen-Image 2.1, editing an image with the
+    seed that generated it hands the model the very noise its reference came from: the result
+    is over-sharpened and the instruction mostly ignored. Mixing the pixels of the references
+    into the seed avoids it, also when an edit is edited again with a locked seed (a fixed
+    offset would not), and the same images + seed still give the same result.
+    The other edit models keep the seed as it is."""
+    if int(seed) < 0 or not _is_q21_pipe(pipe):
+        return seed
+    h = _dqhash.sha256(str(int(seed)).encode())
+    for r in refs:
+        h.update(f"|{r.size}|".encode())
+        h.update(r.tobytes())
+    return int.from_bytes(h.digest()[:8], "big") >> 1      # 63 bits: never negative
+
+
 def generate_omni(refs, prompt, negative, width, height, steps, seed,
                   guidance=None, honor_size=False, steps_explicit=False):
     """Qwen-Image-Edit instruction-based editing: edits one (or several, through 2509)
@@ -3290,7 +3306,7 @@ def generate_omni(refs, prompt, negative, width, height, steps, seed,
         image=image_arg,
         prompt=prompt or "",
         num_inference_steps=int(steps),
-        generator=_make_generator(seed),
+        generator=_make_generator(_edit_seed(pipe, seed, refs)),
         **size_kw,
         **_cfg(negative, guidance),
     ).images[0]

@@ -252,6 +252,37 @@ def test_q21_call_follows_the_schedule():
     assert seen["true_cfg_scale"] == 3.0 and seen["negative_prompt"] == " "
 
 
+def test_edit_never_reuses_the_noise_of_its_reference():
+    import types
+    from PIL import Image
+    q21 = types.SimpleNamespace(_cz_q21_path="x.safetensors")
+    a, b = Image.new("RGB", (32, 32), "red"), Image.new("RGB", (32, 32), "blue")
+    s = P._edit_seed(q21, 42, [a])
+    assert s != 42 and 0 <= s < 2 ** 63
+    assert s == P._edit_seed(q21, 42, [a.copy()])            # reproducible
+    others = [P._edit_seed(q21, 43, [a]), P._edit_seed(q21, 42, [b]),    # an edit of an edit
+              P._edit_seed(q21, 42, [a, b]), P._edit_seed(q21, 42, [b, a])]
+    assert len({s, *others}) == 5
+    assert P._edit_seed(q21, -1, [a]) == -1                  # random stays random
+    assert P._edit_seed(types.SimpleNamespace(), 42, [a]) == 42          # 2509 / 2511
+
+
+def test_generate_omni_uses_the_edit_seed():
+    from PIL import Image
+    pipe = FakePipe()
+    saved = (P.get_pipe, P._apply_edit_loras, P._set_slicing, P._make_generator)
+    P.get_pipe, P._apply_edit_loras = (lambda kind: pipe), (lambda p: None)
+    P._set_slicing, P._make_generator = (lambda *a: None), (lambda seed: seed)
+    img = Image.new("RGB", (32, 32), "red")
+    pipe.__class__ = type("Pipe", (FakePipe,), {"__call__": lambda self, **kw: (
+        setattr(self, "kw", kw), type("Out", (), {"images": [img]})())[1]})
+    try:
+        P.generate_omni([img], "make it blue", "", 32, 32, 8, 42)
+    finally:
+        P.get_pipe, P._apply_edit_loras, P._set_slicing, P._make_generator = saved
+    assert pipe.kw["generator"] == P._edit_seed(pipe, 42, [img]) != 42
+
+
 def test_to_fp8_round_trip():
     import torch
     t = torch.randn(64, 32) * 3

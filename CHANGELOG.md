@@ -3,6 +3,16 @@
 All notable changes to crispz-qwen-edit. One versioned entry per feature.
 The app version lives in `cz_core.py` (`APP_VERSION`) and is shown in the browser tab title.
 
+## Unreleased : a Qwen-Image 2.1 edit no longer reuses the noise of its own reference
+
+Editing an image with the seed that generated it (easy with *Reuse last seed*) gave the model
+the very noise its reference came from: an over-sharpened result, and the instruction mostly
+ignored. Seen with both Turbo NVFP4 and FinalCut FP8. The starting noise of a 2.1 edit now comes
+from the seed **and** the pixels of the input images, so editing an edit with a locked seed is
+covered too. The same images and seed still give the same result, and the seed shown and saved is
+still yours. A 2.1 edit made before this change does not come back identical from its seed. The
+2509 / 2511 edit models are unchanged.
+
 ## Unreleased — Vision Mix: a real merge (no more "image 1, image 2") + ✎ directives
 
 - **Compose instruction hardened** (2026-12-24, whole family): the default now tells

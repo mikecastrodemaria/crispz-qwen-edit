@@ -654,7 +654,8 @@ through the dequant loader.
 
 While the Qwen checkpoint is the NVFP4 file, the Edit tab uses it too, whatever its own model
 setting says: one model generates and edits. Picking another checkpoint brings the Edit
-setting back.
+setting back. The starting noise of these edits comes from the seed and the input images together,
+so reusing the seed that generated an image is safe when editing it.
 
 Limits: txt2img and Edit only (no img2img, inpaint, refine, upscale or detailer), no LoRA, and
 the offload, steps and guidance settings are ignored. The text encoder stays in RAM and visits
