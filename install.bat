@@ -52,13 +52,20 @@ where py >nul 2>&1
 if errorlevel 1 (
     where python >nul 2>&1
     if errorlevel 1 (
-        echo [ERROR] Python not found. Install Python 3.10+ from python.org.
+        echo [ERROR] Python not found. Install Python 3.11 from python.org.
         exit /b 1
     )
     set PYCMD=python
 ) else (
+    REM 3.11 for an isolated venv: Pillow 13 (security fixes) needs it. The shared and
+    REM --no-venv modes keep 3.10 first, where the inherited torch usually is.
+    set PYCMD=py
     py -3.10 -c "import sys" >nul 2>&1
-    if errorlevel 1 ( set PYCMD=py ) else ( set PYCMD=py -3.10 )
+    if not errorlevel 1 set PYCMD=py -3.10
+    if "!ISOLATED!"=="1" (
+        py -3.11 -c "import sys" >nul 2>&1
+        if not errorlevel 1 set PYCMD=py -3.11
+    )
 )
 echo Base Python: !PYCMD!
 !PYCMD! --version
@@ -136,7 +143,7 @@ if "!ISOLATED!"=="1" if exist "requirements-lock.txt" set REQFILE=requirements-l
 echo Installing the dependencies from !REQFILE! ...
 if "!REQFILE!"=="requirements-lock.txt" echo   ^(includes torch cu128, ~3.5 GB to download the first time^)
 REM Pillow is filtered out of the file: gradio 5.50 declares pillow^<12 and would
-REM refuse to resolve with the 12.x pin. It is installed just after, with --no-deps.
+REM refuse to resolve with the 13.x pin. It is installed just after, with --no-deps.
 REM The pin stays in the lock so that Dependabot sees the fixed version.
 REM onnxruntime (the CPU build) is filtered out too: rembg pulls it as a dependency,
 REM and once installed it HIDES onnxruntime-gpu at import time (the same module name,
@@ -153,14 +160,20 @@ echo.
 
 REM 5bis) Pillow, installed APART and with --no-deps.
 REM   gradio 5.50 declares "pillow<12.0", but the Pillow CVEs (including the ones
-REM   reachable through the images the user opens) are only fixed in 12.x. That
-REM   bound of gradio's is conservative: checked against this code base, Pillow 12
+REM   reachable through the images the user opens) are only fixed in 13.x. That
+REM   bound of gradio's is conservative: checked against this code base, Pillow 13
 REM   works. So we install it afterwards, without triggering again the resolution
-REM   that would refuse the combination.
-set "PILLOW_PIN=pillow==12.3.0"
-echo Installing !PILLOW_PIN! ^(apart: works around gradio's pillow^<12 bound^)...
-!RUNPY! -m pip install --no-deps --upgrade "!PILLOW_PIN!"
+REM   that would refuse the combination. Pillow 13 needs Python 3.11: an older
+REM   interpreter gets 12.3.0 and a warning.
+echo Installing Pillow ^(apart: works around gradio's pillow^<12 bound^)...
+!RUNPY! -m pip install --no-deps --upgrade "pillow==13.0.0; python_version>='3.11'" "pillow==12.3.0; python_version<'3.11'"
 if errorlevel 1 echo [WARN] Pillow install failed -^> inherited version kept.
+!RUNPY! -c "import sys; sys.exit(sys.version_info < (3, 11))"
+if errorlevel 1 (
+    echo [WARN] This environment runs Python 3.10: it keeps Pillow 12.3.0, with known
+    echo        security flaws when opening an untrusted image. Pillow 13 needs Python 3.11.
+    echo        To move: install Python 3.11, rename the .venv folder, run install.bat.
+)
 echo.
 
 REM 6) Check that diffusers exposes the pipeline of this model family

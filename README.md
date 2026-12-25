@@ -853,7 +853,7 @@ python app.py --cli -i in.png -m 4x-ClearRealityV1_Soft.safetensors --no-refine 
 
 ### Requirements
 
-- Python 3.10+
+- Python 3.11 (3.10 still works, but stays on Pillow 12.3.0, which has known security flaws)
 - PyTorch **already installed** with your CUDA build (the project targets
   PyTorch 2.7+ / CUDA 12.8). **NEVER reinstall torch** from this project; it
   aligns with your existing environment.
@@ -1169,9 +1169,9 @@ echo "upscaled image: $dst"
 is printed.
 
 **Fooocus2026 Extra plugin** (`fooocus_extra.json`): the install steps mirror
-`install.bat`, including Pillow 12.3.0 set with `--no-deps` after
+`install.bat`, including Pillow 13.0.0 (12.3.0 on Python 3.10) set with `--no-deps` after
 `requirements.txt` (gradio's `pillow<12` bound pulls it back down during the
-deps step; only 12.x fixes the image-decoding CVEs). That step carries
+deps step; only 13.x fixes the image-decoding CVEs). That step carries
 `"rerun_with_deps": true`, so the plugin manager replays it after every update
 that reinstalls the dependencies.
 

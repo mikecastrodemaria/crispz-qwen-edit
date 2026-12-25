@@ -105,13 +105,19 @@ if "!NEEDDEPS!"=="0" (
     if not errorlevel 1 (
         REM Pillow is outside the lock (gradio's pillow^<12 bound) -> installed apart,
         REM otherwise an update would REGRESS the fixed version. See install.bat.
-        !RUNPY! -m pip install --no-deps --upgrade "pillow==12.3.0" >nul 2>&1
+        !RUNPY! -m pip install --no-deps --upgrade "pillow==13.0.0; python_version>='3.11'" "pillow==12.3.0; python_version<'3.11'" >nul 2>&1
     )
     if errorlevel 1 (
         echo [ERROR] pip install failed. The environment may be inconsistent.
         echo   Possible restore: !RUNPY! -m pip install -r "%TEMP%\cz_pip_before.txt"
         pause & exit /b 1
     )
+)
+!RUNPY! -c "import sys; sys.exit(sys.version_info < (3, 11))"
+if errorlevel 1 (
+    echo [WARN] This environment runs Python 3.10: it keeps Pillow 12.3.0, with known
+    echo        security flaws when opening an untrusted image. Pillow 13 needs Python 3.11.
+    echo        To move: install Python 3.11, rename the .venv folder, run install.bat.
 )
 echo.
 

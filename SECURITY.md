@@ -47,23 +47,42 @@ alerts that need a network-exposed service are out of the supported configuratio
 
 | Package | Was | Now | Alerts closed |
 |---|---|---|---|
-| pillow | 11.3.0 | **12.3.0** | 18 (PSD/FITS/JPEG2000/McIdas OOB, font + PDF decompression bombs, `RankFilter`, `ImageCmsTransform`, `paste`/`crop` overflow, TGA RLE, `WindowsViewer`) |
+| pillow | 12.3.0 | **13.0.0** | 43 of the 44 opened by December 2026, 5 of them critical (heap overflows and argument injection while reading or writing images). Needs **Python 3.11** |
+| pillow | 11.3.0 | 12.3.0 | 18 (PSD/FITS/JPEG2000/McIdas OOB, font + PDF decompression bombs, `RankFilter`, `ImageCmsTransform`, `paste`/`crop` overflow, TGA RLE, `WindowsViewer`) |
 | protobuf | 6.31.0 | **7.35.1** | 2 (JSON recursion bypass, DoS) |
 | sentencepiece | 0.1.96 | **0.2.2** | 1 (heap overflow) |
 
 Pillow was the priority: it is the one flagged package that parses **files the user
 supplies** (Input image, PNG Info drop), so those advisories were genuinely reachable.
-Verified against the GitHub advisory database: **0 advisories remain** for the three
-pinned versions.
+
+An environment still on Python 3.10 keeps Pillow 12.3.0 and its 43 flaws: `install.bat` and
+`update.bat` say so. To move, install Python 3.11, rename `.venv` and run `install.bat`.
+
+### Left open in December 2026
+
+52 alerts: 44 fixed (43 on pillow, and transformers in `requirements-nvfp4.txt`, 5.22.1 ->
+**5.25.0**), 8 left.
+
+| Package | Alerts | Why it stays |
+|---|---|---|
+| pillow 13.0.0 | 1 | `ImageMath`, not used here. No fix published. |
+| torch 2.8.0 | 1 | Memory corruption in the `weights_only` unpickler, by a malicious `.pt` / `.ckpt` file. Fixed in 2.10.0, which exists in `+cu128`, but torch is not reinstalled without a GPU validation. Prefer `.safetensors`. |
+| transformers 4.57.6 | 3 | Fixes are in 5.x only, against the `<5` bound. The app calls neither `save_pretrained`, nor `transformers serve`, nor a custom `generate`. |
+| gradio 5.50.0 | 1 | `FileExplorer`, not used here. Fixed in 6.16.0, against the `<6` bound. |
+| rembg 2.0.57 | 1 | The HTTP server, never started here. Fixed in 2.0.82, which requires numpy >= 2.3 (1.26.4 here). |
+| accelerate 1.14.0 | 1 | `load_checkpoint_in_model`, not called here. No fix: 1.15.0 would close the alert (the advisory stops at 1.14.0), but 1.15.0 and 1.16.0 still have the same code. |
+
+`requirements-nvfp4.txt` leaves pillow unpinned and gradio's bound resolves it to 11.3.0:
+Dependabot does not report it, but that environment has the older Pillow flaws as well.
 
 ### Assessed — not reachable in this application
 
 | Package | Alerts | Why it does not apply |
 |---|---|---|
-| rembg | 4 | All four target the **rembg HTTP server** (`/api/remove`, CORS, custom-model path traversal). crispz imports `remove()` as a **library** and never starts that server. Two of the four have **no patched release at all**, and the patched line (2.0.75+) requires **Python ≥ 3.11** while this app runs on 3.10. |
-| gradio | 6 | `gr.load()` SSRF and both OAuth flaws — **neither API is used** (`git grep 'gr\.load(\|oauth'` is empty). Windows absolute-path traversal needs **Python 3.13+** (this app runs 3.10). Audio cache key needs `gr.Audio`, which does not exist here. Cookie injection needs a network-exposed instance. Patching would require **gradio 6.x**, a major bump; the `<6` pin is deliberate (Brotli/h11 middleware bug, documented in `requirements.txt`). |
+| rembg | 4 | All four target the **rembg HTTP server** (`/api/remove`, CORS, custom-model path traversal). crispz imports `remove()` as a **library** and never starts that server. Two of the four have **no patched release at all**, and the patched line (2.0.75+) requires numpy >= 2.3 (1.26.4 here). |
+| gradio | 6 | `gr.load()` SSRF and both OAuth flaws — **neither API is used** (`git grep 'gr\.load(\|oauth'` is empty). Windows absolute-path traversal needs **Python 3.13+** (this app runs 3.11). Audio cache key needs `gr.Audio`, which does not exist here. Cookie injection needs a network-exposed instance. Patching would require **gradio 6.x**, a major bump; the `<6` pin is deliberate (Brotli/h11 middleware bug, documented in `requirements.txt`). |
 | transformers | 3 | The `Trainer` RCE needs `Trainer` (no training here), the LightGlue RCE needs that model (never invoked), and the general RCE path needs `trust_remote_code=True` — **never set** anywhere in the codebase. Patching needs **transformers 5.x**, which diffusers' current pin does not support. |
-| torch | 3 | `torch.jit.script`, `lstm_cell` and `unpack_sequence` are **not called** anywhere in the codebase. All three are Moderate/Low, and their fixes land in torch 2.10+/2.13+ — there is no `+cu128` build of those for the RTX 5090 setup this project targets, so upgrading would break GPU support to close unreachable flaws. |
+| torch | 3 | `torch.jit.script`, `lstm_cell` and `unpack_sequence` are **not called** anywhere in the codebase. All three are Moderate/Low, and their fixes land in torch 2.10+/2.13+. `+cu128` builds exist for 2.10 and 2.11, not validated on the RTX 5090 setup this project targets. |
 
 The upgrades were verified on the real environment: `torch 2.8.0+cu128` and CUDA still
 load, `build_ui()` still builds, the full image chain (save + metadata round-trip +

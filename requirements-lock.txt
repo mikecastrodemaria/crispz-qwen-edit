@@ -6,9 +6,12 @@
 # to reinstall it identically.
 #
 # HOW TO USE IT (an ISOLATED venv, without --system-site-packages)
-#   py -3.10 -m venv .venv
+#   py -3.11 -m venv .venv
 #   .venv\Scripts\python -m pip install --upgrade pip setuptools wheel
-#   .venv\Scripts\python -m pip install -r requirements-lock.txt
+#   findstr /V /B /C:"pillow==" /C:"onnxruntime==" requirements-lock.txt > req.txt
+#   .venv\Scripts\python -m pip install -r req.txt
+#   .venv\Scripts\python -m pip install --no-deps pillow==13.0.0
+# (why two steps: see the note on pillow below. install.bat does the same.)
 #
 # CAREFUL: install.bat / install.sh create the venv with --system-site-packages
 # (it inherits the global torch). That mode also inherits diffusers, accelerate,
@@ -65,13 +68,13 @@ uvicorn==0.35.0
 # A NOTE on pillow: the version below is the REAL one wanted (and the one
 # Dependabot must see), but install.bat/.sh FILTER it out of this file at
 # pip install time, then install it apart with --no-deps.
-# The reason: the 18 Pillow CVEs (including the ones reachable through the images the
-# user opens) are only fixed in 12.x, while gradio 5.50 declares
+# The reason: the Pillow CVEs (including the ones reachable through the images the
+# user opens) are only fixed in 13.x (Python 3.11+), while gradio 5.50 declares
 # pillow<12.0 -> resolving both together gives ResolutionImpossible. Gradio's bound
 # is conservative: checked against this code base (build_ui, saving +
-# metadata, thumbnails, RankFilter, crop, WebP), Pillow 12 works. The
+# metadata, thumbnails, RankFilter, crop, WebP), Pillow 13 works. The
 # gradio <6 pin stays deliberate (the Brotli/h11 bug, see requirements.txt).
-pillow==12.3.0
+pillow==13.0.0
 pillow-avif-plugin==1.5.5
 numpy==1.26.4
 scipy==1.14.0

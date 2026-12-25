@@ -76,12 +76,17 @@ else
   REQTMP="${TMPDIR:-/tmp}/cz_req_nopillow.txt"
   grep -v '^pillow==' "$REQFILE" > "$REQTMP"
   if "$RUNPY" -m pip install -r "$REQTMP"; then
-    "$RUNPY" -m pip install --no-deps --upgrade "pillow==12.3.0" >/dev/null 2>&1 || true
+    "$RUNPY" -m pip install --no-deps --upgrade "pillow==13.0.0; python_version>='3.11'" "pillow==12.3.0; python_version<'3.11'" >/dev/null 2>&1 || true
   else
     echo "[ERROR] pip install failed. Possible restore:"
     echo "  $RUNPY -m pip install -r $SNAP"
     exit 1
   fi
+fi
+if ! "$RUNPY" -c "import sys; sys.exit(sys.version_info < (3, 11))"; then
+    echo "[WARN] This environment runs Python 3.10: it keeps Pillow 12.3.0, with known"
+    echo "       security flaws when opening an untrusted image. Pillow 13 needs Python 3.11."
+    echo "       To move: install Python 3.11, rename the .venv folder, run install.sh."
 fi
 echo
 
