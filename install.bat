@@ -252,6 +252,9 @@ if errorlevel 1 (
     echo [WARN] the NVFP4 install failed ^(not blocking^). run.bat stays on .venv.
     goto nvfp4done
 )
+REM Pillow apart, as in 5bis: gradio's bound makes the line above install 11.3.0.
+.venv-nvfp4\Scripts\python.exe -m pip install --no-deps --upgrade "pillow==13.0.0"
+if errorlevel 1 echo [WARN] Pillow 13 install failed ^(not blocking^): .venv-nvfp4 keeps an older Pillow.
 .venv-nvfp4\Scripts\python.exe -c "import cz_pipeline as P, cz_nvfp4 as N; N.prefetch(P.CHECKPOINTS_DIR)"
 if errorlevel 1 (
     echo [WARN] the NVFP4 model download failed ^(not blocking^): the files download on

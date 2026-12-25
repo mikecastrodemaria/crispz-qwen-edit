@@ -627,6 +627,7 @@ too, and `run.bat` then asks at start which environment to use. By hand:
 ```bat
 py -3.11 -m venv .venv-nvfp4
 .venv-nvfp4\Scripts\python -m pip install -r requirements-nvfp4.txt
+.venv-nvfp4\Scripts\python -m pip install --no-deps pillow==13.0.0
 run_nvfp4.bat
 ```
 

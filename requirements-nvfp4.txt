@@ -4,8 +4,13 @@
 #
 #   py -3.11 -m venv .venv-nvfp4
 #   .venv-nvfp4\Scripts\python -m pip install -r requirements-nvfp4.txt
+#   .venv-nvfp4\Scripts\python -m pip install --no-deps pillow==13.0.0
 #   set CRISPZ_VENV=.venv-nvfp4
 #   run.bat
+#
+# Pillow is not pinned here: gradio declares pillow<12, so pip would refuse 13.0.0 (security
+# fixes). This file alone installs 11.3.0; the --no-deps line above, which install.bat also
+# runs, replaces it. Run it again after each install of this file.
 --extra-index-url https://download.pytorch.org/whl/cu130
 torch==2.14.1+cu130
 torchvision==0.29.1+cu130
