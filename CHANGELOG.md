@@ -3,6 +3,15 @@
 All notable changes to crispz-qwen-edit. One versioned entry per feature.
 The app version lives in `cz_core.py` (`APP_VERSION`) and is shown in the browser tab title.
 
+## Unreleased — torch 2.10 (cu128) in the lock
+
+- **`requirements-lock.txt` moves to torch 2.10.0, torchvision 0.25.0 and torchaudio 2.10.0**,
+  all `+cu128`. It closes the high severity alert GHSA-63cw-57p8-fm3p (code execution through an
+  untrusted checkpoint file). Compared with 2.8 on an RTX 5090: two txt2img renders and one edit
+  give equivalent images, not pixel-identical at a fixed seed, with the same VRAM. The time is
+  the same for txt2img; the edit was about 8 % slower, measured once.
+- An existing install keeps its torch until its dependencies are updated.
+
 ## Unreleased : a Qwen-Image 2.1 edit no longer reuses the noise of its own reference
 
 Editing an image with the seed that generated it (easy with *Reuse last seed*) gave the model
